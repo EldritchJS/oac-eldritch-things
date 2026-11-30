@@ -16,19 +16,23 @@ because of the hub-wide settings, not its own files
 Red Hat's nomenclature, which the team agreed to adopt on
 [MOC-issues #801](https://github.com/CCI-MOC/MOC-issues/issues/801)
 (2026-11-30), against what these files and the oac-apps charts actually
-say. The collision worth knowing is that **`-infra` means the hub, not an
-infrastructure cluster.**
+say. The collision worth knowing is that **on the clusters that exist
+today, `-infra` means the hub, not an infrastructure cluster.**
 
 | Role | Red Hat's term | Here | Example |
 |---|---|---|---|
-| Runs ACM and HyperShift; carries the others | hub cluster | the **hub**, named `*-infra` | `compliant-dev-infra` |
+| Runs ACM and HyperShift; carries the others | hub cluster | the **hub**. Existing ones are named `*-infra`; new ones are `*-hub` | `compliant-dev-infra`, and `*-hub` from here on |
 | Its nodes run another cluster's worker VMs | infrastructure cluster | the **hypervisor**, and so do the chart keys `hypervisorClusters` and `hypervisor-cluster.yaml` | `compliant-dev-workload0` |
 | A hosted cluster of the hub, bare metal or VM workers | workload cluster | **workload cluster** or **hosted cluster** | `compliant-dev-workload0`, `andalusia` |
 
 Two things that follow:
 
-- **`-infra` is the hub.** oac-apps' `infra-cluster-deployment.md` means
-  the hub, not an infrastructure cluster in Red Hat's sense.
+- **`-infra` is the hub, on the clusters that have it.** oac-apps'
+  `infra-cluster-deployment.md` means the hub, not an infrastructure
+  cluster in Red Hat's sense. New hubs are named `*-hub` instead
+  (tzumainn, #801, 2026-11-30), so this collision is a fact about the
+  existing names rather than a rule to keep following. `compliant-dev-infra`
+  is a hub despite its name; nothing built from now on will be.
 - **The roles are not exclusive.** `compliant-dev-workload0` is a workload
   cluster of the hub *and* the infrastructure cluster for `andalusia`.
 
