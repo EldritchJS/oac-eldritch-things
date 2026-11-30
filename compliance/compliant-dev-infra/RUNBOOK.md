@@ -974,6 +974,22 @@ should not be read as finished when the scan stops failing.
   compliant-dev-workload0 91/92 to **92/92**. The four still down on the hub
   are OLM targets returning 401 in the two `clusters-*` namespaces, which
   predate all of this: the scrape arrives and is refused on credentials.
+- **TODO, if it is ever decided:** moving this hub off `oac-apps` into a
+  per-hub configuration repository (ops-docs
+  [#61](https://github.com/CCI-MOC/ops-docs/pull/61), open question 8;
+  MOC-issues #790, #802, #803). The ADR says the path "has not been
+  tried", which undersells it for a hub already running: **all 90
+  Applications here are `automated` with `prune: true` and
+  `selfHeal: true`** (checked 2026-11-30). Re-pointing the bootstrap
+  Application at a repository that does not yet carry every value file
+  does not fail safe --- Argo prunes the live resources it can no longer
+  find, on a hub carrying the compliance components, Tang-dependent
+  storage and two hosted control planes. So the sequence matters more
+  than the decision: the new repository has to be complete and proven to
+  render the same objects **before** anything is re-pointed, and the
+  safe order is to disable automated sync first, move, diff, then turn it
+  back on. Recorded here because it is written nowhere else; the decision
+  itself is not ours.
 - **TODO:** `podPidsLimit` for workload0's pool, oac-apps #276.
 - **TODO:** have someone other than the original builder walk through
   [../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) and fix what is unclear.
