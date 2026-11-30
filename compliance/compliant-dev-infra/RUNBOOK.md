@@ -878,7 +878,7 @@ never calls. Four `portworx` targets went down while its six hostNetwork
 ones stayed up --- every pod-network target down, every hostNetwork one up,
 which is the signature of a namespace policy. Both monitoring namespaces
 carry `network.openshift.io/policy-group=monitoring`, which covers both
-tiers in one rule. oac-apps #310.
+tiers in one rule. oac-apps #310, merged and verified the same day.
 
 **A monitoring label is only half a change.** #302 labelled six namespaces
 `openshift.io/cluster-monitoring` so the platform Prometheus would read
@@ -888,7 +888,7 @@ policy dropped it: `external-dns-operator` and `patch-operator` on the hub,
 `patch-operator` on workload0, all on 8443. `metallb-system` escaped only by
 accident --- MetalLB ships its own `controller` policy allowing the metrics
 port with no namespace restriction, and its speakers are hostNetwork. Also
-oac-apps #310.
+oac-apps #310, merged and verified the same day.
 
 ### Egress, measured but not written
 
@@ -966,11 +966,14 @@ should not be read as finished when the scan stops failing.
   production setup (§3) and workload0's remaining four (§4). Note T-25 wants
   both directions, so oac-apps #308 does not clear its twelve: they still
   warn on Egress.
-- **TODO:** oac-apps [#310](https://github.com/CCI-MOC/oac-apps/pull/310),
-  the two monitoring faults in §10. Until it merges, four `portworx` targets
-  and three operator targets are unscraped on compliant-dev-infra and
-  compliant-dev-workload0. Argo's `selfHeal` would revert a hand-applied
-  policy, so this waits on review rather than on a local fix.
+- **DONE 2026-11-30:** oac-apps
+  [#310](https://github.com/CCI-MOC/oac-apps/pull/310), the two monitoring
+  faults in §10, merged and verified. All seven blocked targets came up: the
+  hub's platform Prometheus went 283/285 to **285/285**, its user-workload
+  stack 81/89 to 85/89 with the four `portworx` targets up, and
+  compliant-dev-workload0 91/92 to **92/92**. The four still down on the hub
+  are OLM targets returning 401 in the two `clusters-*` namespaces, which
+  predate all of this: the scrape arrives and is refused on credentials.
 - **TODO:** `podPidsLimit` for workload0's pool, oac-apps #276.
 - **TODO:** have someone other than the original builder walk through
   [../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) and fix what is unclear.
