@@ -14,11 +14,20 @@
 # anything that reads the filesystem. We own every one of these namespaces
 # through a chart, so all six are fixed by oac-apps#302, which gives
 # operator-library.namespace the ability to carry labels and sets this one.
-# Remove these lines when that merges. MOC-issues #834.
+# MOC-issues #834.
+#
+# oac-apps#302 merged and synced 2026-11-30. Every one of these events now
+# dates from 17:21 UTC, the moment of that sync, when the operator rejected
+# each monitor one last time before the label took effect; none has fired
+# since. T-27 reads Kubernetes events, which outlive the fault by their TTL,
+# so these lines stay until the events age out and then come out. Worth
+# knowing about T-27 in general: an event-based check reports a fixed fault
+# until the event expires, and would miss a fault whose events already have.
+# Confirm against the scrape itself, not the event.
 
-metallb-system/controller-monitor fixed by oac-apps#302. No MetalLB metrics on any cluster, production included, until it merges
-metallb-system/speaker-monitor fixed by oac-apps#302. The speaker metrics are how L2 or BGP trouble would show
-external-dns-operator/external-dns-operator-metrics-monitor fixed by oac-apps#302
-openshift-storage/lvms-operator-metrics-monitor fixed by oac-apps#302. Also unblocks prometheus-lvmo-rules, whose topolvm_* metrics exist nowhere today because this monitor is rejected
-openshift-nfd/nfd-controller-manager-metrics-monitor fixed by oac-apps#302. Hypervisor rather than hub; same shape as openshift-storage, with its own alert rule waiting on the same metrics
-patch-operator/patch-operator-controller-manager-metrics-monitor fixed by oac-apps#302, though moot in the medium term: patch-operator is being removed (MOC-issues #831)
+metallb-system/controller-monitor fixed by oac-apps#302, merged 2026-11-30; stale event. Verified scraping: 7/7 targets up on compliant-dev-infra and 3/3 on compliant-dev-workload0, with oac-apps#301's default-deny in place. Remove when the event ages out
+metallb-system/speaker-monitor fixed by oac-apps#302, merged 2026-11-30; stale event. The speaker metrics are how L2 or BGP trouble would show, and they arrive now. Remove when the event ages out
+external-dns-operator/external-dns-operator-metrics-monitor the monitor is accepted since oac-apps#302 merged 2026-11-30, but the scrape is now denied by this namespace's default-deny, which has no monitoring allow: 0/1 up, 8443, context deadline exceeded. oac-apps#310 adds monitoringPorts [8443]. Remove when that merges and the event ages out
+openshift-storage/lvms-operator-metrics-monitor fixed by oac-apps#302, merged 2026-11-30; stale event. 4/4 up, and prometheus-lvmo-rules now has the topolvm_* metrics it alerts on: T-28 passes all 78 rules. Remove when the event ages out
+openshift-nfd/nfd-controller-manager-metrics-monitor fixed by oac-apps#302, merged 2026-11-30. Hypervisor rather than hub; same shape as openshift-storage, with its own alert rule waiting on the same metrics. It has no guardrails entry, so no policy stands in the way. Remove when verified there
+patch-operator/patch-operator-controller-manager-metrics-monitor the monitor is accepted since oac-apps#302 merged 2026-11-30, but the scrape is now denied by this namespace's default-deny on both clusters: 0/1 up, 8443, context deadline exceeded. oac-apps#310 adds monitoringPorts [8443]. Moot in the medium term either way, since patch-operator is being removed (MOC-issues #831)
