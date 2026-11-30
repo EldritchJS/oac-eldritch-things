@@ -26,6 +26,33 @@ Records of the builds themselves, which this procedure came from:
   current hub, its workload cluster and andalusia (2026-11-18 on).
 - [nist-dev-infra/](nist-dev-infra/): the first FIPS hub, retired
   2026-10-28.
+
+## What the cluster roles are called
+
+Red Hat's nomenclature, which the team agreed to adopt on
+[MOC-issues #801](https://github.com/CCI-MOC/MOC-issues/issues/801)
+(2026-11-30), against what these files and the oac-apps charts actually
+say. The collision worth knowing is that **`-infra` means the hub, not an
+infrastructure cluster.**
+
+| Role | Red Hat's term | Here | Example |
+|---|---|---|---|
+| Runs ACM and HyperShift; carries the others | hub cluster | the **hub**, named `*-infra` | `compliant-dev-infra` |
+| Its nodes run another cluster's worker VMs | infrastructure cluster | the **hypervisor**, and so do the chart keys `hypervisorClusters` and `hypervisor-cluster.yaml` | `compliant-dev-workload0` |
+| A hosted cluster of the hub, bare metal or VM workers | workload cluster | **workload cluster** or **hosted cluster** | `compliant-dev-workload0`, `andalusia` |
+
+Two things that follow:
+
+- **`-infra` is the hub.** oac-apps' `infra-cluster-deployment.md` means
+  the hub, not an infrastructure cluster in Red Hat's sense.
+- **The roles are not exclusive.** `compliant-dev-workload0` is a workload
+  cluster of the hub *and* the infrastructure cluster for `andalusia`.
+
+These files keep saying **hypervisor** rather than "infrastructure
+cluster", because the oac-apps values a reader has to type are
+`hypervisorClusters` and `hypervisor-cluster.yaml`. Prose that disagreed
+with the keys would be worse than prose that disagrees with the team's
+term, so this table is the map between them.
 - [JETTY.md](JETTY.md): the by-hand proof of concept, before any chart.
 
 Names below: `<hub>`, `<cluster>`, and `<zone>` for the hub's internal DNS
