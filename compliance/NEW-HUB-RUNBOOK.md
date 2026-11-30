@@ -625,7 +625,7 @@ accepted.
 | Rule | Status |
 |---|---|
 | `kubeadmin-removed` (also CIS) | **Known gap.** The kubeadmin login is a shared account, so the audit log cannot tell who used it (AC-2, IA-2). Removing it safely needs an SSO cluster-admin group first, and a break-glass path for when SSO is down: §11.4 has the order, §11.2 the credential |
-| `configure-network-policies-namespaces` (also CIS) | **TBD for production.** Counted on this hub 2026-11-27: of 36 in-scope namespaces, 10 were already closed and 26 were not. Eight hold no pods, so a default-deny costs nothing; two are HyperShift control-plane namespaces that HyperShift reconciles; the rest need their traffic measured, and a wrong egress rule cuts off a hub component. Measure with ACS, not by guessing, and read §12 first: its generator produces **ingress only**, so egress comes from the flow data by hand |
+| `configure-network-policies-namespaces` (also CIS) | **TBD for production.** Counted on this hub 2026-11-27: of 36 in-scope namespaces, 10 were already closed and 26 were not. Eight hold no pods, so a default-deny costs nothing; two are HyperShift control-plane namespaces that HyperShift reconciles; the rest need their traffic measured, and a wrong egress rule cuts off a hub component. Measure with ACS, not by guessing, and read §12 first: its generator produces **ingress only**, so egress comes from the flow data by hand. As of 2026-11-30 the eight pod-free namespaces and the ingress half of twelve more are closed (oac-apps #306, #308); the rule stays accepted because T-25 wants both directions and egress is unwritten |
 | `cluster-wide-proxy-set` | **POA&M.** None planned |
 
 Rules that used to fail and are now fixed by the charts are listed in
@@ -1133,6 +1133,47 @@ covers, but **it is not always the API server** --- on
 `object-storage-proxy` the same bucket on 80 and 443 was the FlashBlade, and
 `apiAndDns` would not have covered it. Ignore inbound edges on ephemeral
 high ports; those are artifacts of unattributed flows, not listeners.
+
+### After the policy lands, read the Prometheus target list
+
+A default-deny breaks monitoring quietly, and monitoring is the one client
+no namespace's own logs will tell you about. **A blocked scrape times out
+rather than being refused**, so Prometheus reports `context deadline
+exceeded`, which reads like a slow endpoint. The pods stay Running, nothing
+restarts, nothing goes unready, and only the metrics stop. Two faults on
+2026-11-30 were found this way and no other way (oac-apps #310):
+
+```sh
+for p in openshift-monitoring:prometheus-k8s-0 \
+         openshift-user-workload-monitoring:prometheus-user-workload-0; do
+  oc -n "${p%%:*}" exec -c prometheus "${p##*:}" -- \
+    sh -c 'curl -s http://localhost:9090/api/v1/targets?state=any' |
+    python3 -c 'import json,sys
+d=json.load(sys.stdin)["data"]["activeTargets"]
+bad=[t for t in d if t["health"]!="up"]
+print(f"{len(d)-len(bad)}/{len(d)} up")
+[print(" ", t["labels"].get("namespace"), t["scrapeUrl"], t["lastError"][:60]) for t in bad]'
+done
+```
+
+Check **both** stacks. A namespace outside `openshift-*` is scraped by
+user-workload Prometheus, not the platform one, so a rule written for
+`openshift-monitoring` by name allows a namespace that never calls. Select
+on `network.openshift.io/policy-group=monitoring`, which both monitoring
+namespaces carry, and one rule covers both.
+
+Two readings make the diagnosis quick. **Every pod-network target down and
+every hostNetwork one up** in the same namespace is a namespace policy, not
+a broken endpoint --- OVN-Kubernetes attributes hostNetwork pods to the
+host-network group, so no namespace policy applies to them. And **401
+Unauthorized is not a policy problem**: the scrape arrived and was rejected
+on credentials.
+
+The converse also bites: turning a scrape *on* can expose a default-deny
+that was always there. Labelling a namespace
+`openshift.io/cluster-monitoring` so the platform Prometheus reads its
+ServiceMonitor does nothing if the namespace's default-deny has no
+monitoring allow. Change both in the same commit.
 
 ---
 

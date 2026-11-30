@@ -800,6 +800,14 @@ the revert, while the node itself was already back at 1500.
 
 ## 10. The namespace policies, counted and measured (2026-11-27)
 
+All six guardrails PRs merged 2026-11-30 and synced. Verified on the hub
+afterwards: the eight pod-free namespaces each carry both denies, the twelve
+measured ones carry their ingress allows, and the four webhooks in them
+(cert-manager, hive, hypershift, ACM policy) all still admit a server-side
+dry run. Nothing restarted and no ManagedCluster went offline. Two faults
+did surface, both in monitoring rather than in the denies, and both are
+below.
+
 MOC-issues #756 read as "about 20 namespaces, each needing measurement".
 Counted instead: 118 namespaces exist, 82 are platform and out of scope, 10
 of the remaining 36 already had a default-deny and **26 did not** --- all 26
@@ -810,7 +818,7 @@ and only one of the three is measurement work.
 `compliant-dev-workload0`, `default-broker`, `hardware-inventory`,
 `local-cluster`, `open-cluster-management-global-set`,
 `open-cluster-management-policies`). ACM and HyperShift keep objects there,
-not workloads, so a deny both ways denies nothing. oac-apps #306. Free today
+not workloads, so a deny both ways denies nothing. oac-apps #306, merged. Free today
 is not free forever: if either later schedules a pod into one, the deny
 blocks it quietly.
 
@@ -820,9 +828,10 @@ already closed by HyperShift's own policies and an egress deny would isolate
 a live hosted control plane.
 
 **Sixteen needed measurement**, and the ingress half of twelve of them came
-from cluster objects rather than from ACS (oac-apps #308). Three more wait
-on the `routerPorts` chart option (#307), because they serve eleven Routes
-between them and the chart had no way to admit the router.
+from cluster objects rather than from ACS (oac-apps #308, merged). Three
+more were waiting on the `routerPorts` chart option (#307, merged), because
+they serve eleven Routes between them and the chart had no way to admit the
+router; their values are still to be written.
 
 ### What the measuring actually taught us
 
@@ -851,7 +860,35 @@ at once. Only ACS could say so.
 
 **`portworx` is half a mechanism exception, not a whole one.** Six of its
 twelve pods are hostNetwork and outside NetworkPolicy; the other six are
-subject to it.
+subject to it. That split is what made the first of the two monitoring
+faults legible, below.
+
+**A blocked scrape times out; it does not get refused.** Prometheus reports
+`context deadline exceeded`, which reads like a slow endpoint and not like a
+policy denial. Nothing in the namespace logs, restarts or goes unready --- the
+pods stay Running and only the metrics stop. Neither fault below would have
+appeared in anything short of reading the target list, so **read the target
+list after any change that adds a default-deny or turns on a scrape.**
+
+**`monitoringPorts` named the wrong namespace.** It selected
+`kubernetes.io/metadata.name=openshift-monitoring`, the platform stack only.
+A namespace outside `openshift-*` is scraped by user-workload Prometheus in
+`openshift-user-workload-monitoring`, so the allow named a namespace that
+never calls. Four `portworx` targets went down while its six hostNetwork
+ones stayed up --- every pod-network target down, every hostNetwork one up,
+which is the signature of a namespace policy. Both monitoring namespaces
+carry `network.openshift.io/policy-group=monitoring`, which covers both
+tiers in one rule. oac-apps #310.
+
+**A monitoring label is only half a change.** #302 labelled six namespaces
+`openshift.io/cluster-monitoring` so the platform Prometheus would read
+their ServiceMonitors. Three of those namespaces also carry a guardrails
+default-deny with no monitoring allow, so Prometheus started calling and the
+policy dropped it: `external-dns-operator` and `patch-operator` on the hub,
+`patch-operator` on workload0, all on 8443. `metallb-system` escaped only by
+accident --- MetalLB ships its own `controller` policy allowing the metrics
+port with no namespace restriction, and its speakers are hostNetwork. Also
+oac-apps #310.
 
 ### Egress, measured but not written
 
@@ -910,20 +947,30 @@ should not be read as finished when the scan stops failing.
   can be enabled.
 - **TODO:** a more reliable home for the Tang server, and a DNS name for
   it so a later move is only a key copy (MOC-issues #810).
-- **TODO:** MOC-issues #832, now down to one item. `stackrox` was closed by
-  oac-apps #299 and `metallb-system` by oac-apps #301; the hypervisor's
-  `clusters-andalusia` is a permanent exception (§8). What is left is
-  whether HyperShift should ship egress policies for its own
-  control-plane namespaces, carried on MOC-issues #756 (§10). T-25 fails 0
-  on both clusters, with the remainder recorded as accepted exceptions.
+- **DONE 2026-11-30:** MOC-issues #832 is closed. `stackrox` was fixed by
+  oac-apps #299 and `metallb-system` by oac-apps #301, verified on the hub
+  after the sync: five policies in the namespace, every MetalLB pod Running,
+  the three LoadBalancer services still holding their addresses, and a
+  server-side dry-run `IPAddressPool` admitted, so the webhook is reachable
+  through the new default-deny. `clusters-andalusia` is a permanent
+  exception on both sides (§8). What remains is whether HyperShift should
+  ship egress policies for its own control-plane namespaces, which belongs
+  to MOC-issues #756 (§10). T-25 fails 0 on both clusters with the
+  remainder recorded as accepted exceptions.
 - **TODO:** NetworkPolicies for the hub's namespaces, counted and measured
   in §10 and now down to specifics: egress for fifteen namespaces (measured,
-  recorded on MOC-issues #756, four traps noted), ingress for the three that
-  serve Routes once oac-apps #307 merges, and the two HyperShift
-  control-plane namespaces that are an ownership question rather than work.
-  Also for the production setup (§3) and workload0's remaining four (§4).
-  Note T-25 wants both directions, so oac-apps #308 does not clear its
-  twelve: they still warn on Egress.
+  recorded on MOC-issues #756, four traps noted), and ingress for the three
+  that serve Routes --- oac-apps #307 merged 2026-11-30, so `routerPorts`
+  exists and only their values are left. The two HyperShift control-plane
+  namespaces are an ownership question rather than work. Also for the
+  production setup (§3) and workload0's remaining four (§4). Note T-25 wants
+  both directions, so oac-apps #308 does not clear its twelve: they still
+  warn on Egress.
+- **TODO:** oac-apps [#310](https://github.com/CCI-MOC/oac-apps/pull/310),
+  the two monitoring faults in §10. Until it merges, four `portworx` targets
+  and three operator targets are unscraped on compliant-dev-infra and
+  compliant-dev-workload0. Argo's `selfHeal` would revert a hand-applied
+  policy, so this waits on review rather than on a local fix.
 - **TODO:** `podPidsLimit` for workload0's pool, oac-apps #276.
 - **TODO:** have someone other than the original builder walk through
   [../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) and fix what is unclear.
