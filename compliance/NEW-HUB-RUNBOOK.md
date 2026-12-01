@@ -271,15 +271,33 @@ in Secrets Manager, and the api, api-int and `*.apps` records (2.3).
 `openshift-install-fips` will not make media for a FIPS cluster on a host
 without FIPS mode, so this runs on `fips-builder` (10.2.0.99; oac-infra
 [#33](https://github.com/CCI-MOC/oac-infra/pull/33), MOC-issues #792),
-which is FIPS-enabled, registered, and has the bastion key for the
-upload:
+which is FIPS-enabled and registered:
 
 ```
-ssh builder@10.2.0.99
+ssh -A <your account>@10.2.0.99
 cd hub-images
 aws sso login --use-device-code --profile <profile>   # the host stores no AWS keys
 AWS_PROFILE=<profile> ./build.sh <hub>
 ```
+
+Your own account, not `builder`: `build.sh` fetches the pull secret and
+the hub's SSH key under your AWS SSO session, and `builder` is a shared
+identity. Ask for an account in oac-infra `hub-images/builder/operators`
+if you have none; the key there has to be ECDSA or RSA, because the FIPS
+crypto policy rejects Ed25519.
+
+**`-A` matters for the upload.** The last step rsyncs the ISO to the
+bastion, authenticating outward as you, and operator accounts on the build
+host hold an `authorized_keys` and no private key. Without a forwarded
+agent the run finishes the playbook, stores the kubeconfig, and only then
+fails on the upload -- which reads as a build failure rather than an SSH
+one. You also need to be in `wheel` on the bastion, since `/srv/boot` is
+group-writable by it.
+
+Strictly it is only that step that needs the agent, so the `NO_UPLOAD=1`
+dry run below works without it. For a real build there is no point: an ISO
+that never reaches `/srv/boot` is an ISO nothing can boot from. Treat `-A`
+as part of the command.
 
 It fetches the SSH key and pull secret from Secrets Manager, builds the
 ISO, stores the new cluster's kubeadmin kubeconfig in Secrets Manager,
