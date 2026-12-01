@@ -1260,60 +1260,202 @@ EOF
 }
 
 # --------------------------------------------------------------- T-27 ------
-# A ServiceMonitor the Prometheus Operator rejects collects nothing, and says
-# so only in an event nobody reads: MetalLB's two were refused on every
+# A ServiceMonitor that collects nothing leaves its namespace looking
+# monitored while no data arrives: MetalLB's two were refused on every
 # cluster, production included, for an unknown period (MOC-issues #834).
-# Rejected monitors must be listed in monitoring-accepted.txt (WARN, a
-# recorded gap); anything else FAILs. Whether an accepted monitor actually
-# has targets up is deliberately not checked here - that needs a Prometheus
-# API token and a route, which not every cluster exposes.
+#
+# This asks the scrape, not the event. The first version read Kubernetes
+# events with reason=InvalidConfiguration, which outlive the fault by their
+# TTL and so lag it in both directions. It kept reporting four rejections
+# that oac-apps#302 had already fixed, and - the half that matters - a
+# monitor rejected longer ago than the TTL leaves no event at all, so a
+# namespace whose monitoring has been dead for days is exactly the case the
+# check could not see. On a fresh hub every rejection is recent and the check
+# looks reliable; on an established one it quietly stops working
+# (MOC-issues #836).
+#
+# Both stacks have to be read. A namespace outside openshift-* is scraped by
+# user-workload Prometheus and not by the platform one, so reading only
+# openshift-monitoring misreports it - the same trap as oac-apps#310. The
+# targets API is read through the pod on localhost, which needs neither a
+# route nor a token, so the old objection to checking this does not hold.
+# state=active matters: the dropped-target list runs to tens of megabytes
+# and comes back truncated through oc exec.
+#
+# Three states, which the event-based check collapsed into one:
+#   scraped  at least one target up                      PASS
+#   down     targets exist, none up                      FAIL, with lastError
+#   absent   no target in either Prometheus               FAIL, with the
+#            InvalidConfiguration event as explanation if one still exists
+# Entries in monitoring-accepted.txt turn a FAIL into a WARN; an entry whose
+# monitor is now scraped is reported so the line can come out.
+#
+# Two classes are skipped rather than listed as exceptions, because both are
+# properties of the platform rather than gaps on any one cluster:
+#
+#   - Duplicate ServiceMonitors labelled
+#     monitoring.openshift.io/collection-profile for a profile the cluster is
+#     not running - six here for "minimal" while the cluster runs "full".
+#     Inert by design, so they have no targets.
+#   - ServiceMonitors in a namespace that holds no pods at all. On a hosted
+#     cluster (controlPlaneTopology External) the cluster operators run on
+#     the management cluster, so the guest carries eight empty
+#     openshift-*-operator namespaces whose monitors can never select
+#     anything. A monitor cannot collect from a namespace with nothing in
+#     it, and saying so eight times teaches people to skim the output.
 MONITORING_ACCEPTED="${MONITORING_ACCEPTED:-./monitoring-accepted.txt}"
 run_t27() {
-  hdr "T-27  ServiceMonitors are accepted by Prometheus (AU-2, SI-4)"
-  local d out nfail=0 nsm
+  hdr "T-27  ServiceMonitors are scraped (AU-2, SI-4)"
+  local d out nfail=0 nsm nread=0 src ns pod ctr port
   d=$(mktemp -d)
-  nsm=$(oc get servicemonitor -A --no-headers 2>/dev/null | grep -c .)
+  oc get servicemonitor -A -o json > "$d/sm.json" 2>/dev/null \
+    || { bad "could not list ServiceMonitors"; rm -rf "$d"; return; }
+  nsm=$(python3 -c "import json;print(len(json.load(open('$d/sm.json'))['items']))")
   if [ "$nsm" = 0 ]; then skip "no ServiceMonitors on this cluster"; rm -rf "$d"; return; fi
+  : > "$d/targets.json"
+  for src in \
+    "openshift-monitoring/prometheus-k8s-0/prometheus/9090" \
+    "openshift-user-workload-monitoring/prometheus-user-workload-0/prometheus/9090"; do
+    IFS=/ read -r ns pod ctr port <<< "$src"
+    oc get pod "$pod" -n "$ns" >/dev/null 2>&1 || continue
+    if oc exec "$pod" -n "$ns" -c "$ctr" -- \
+         curl -s "http://localhost:$port/api/v1/targets?state=active" >> "$d/targets.json" 2>/dev/null; then
+      printf '\n' >> "$d/targets.json"
+      nread=$((nread+1))
+    else
+      warn "could not read targets from $ns/$pod"
+    fi
+  done
+  if [ "$nread" = 0 ]; then
+    warn "could not read targets from any Prometheus; cannot tell whether the $nsm ServiceMonitor(s) are scraped"
+    rm -rf "$d"; return
+  fi
+  # Events are used only to explain a monitor that has no target. They never
+  # decide the verdict, which is the whole point of #836.
   oc get events -A --field-selector reason=InvalidConfiguration -o json > "$d/ev.json" 2>/dev/null \
-    || { bad "could not list events"; rm -rf "$d"; return; }
-  out=$(python3 - "$d/ev.json" "$MONITORING_ACCEPTED" <<'EOF'
+    || printf '{"items":[]}' > "$d/ev.json"
+  # Namespaces that hold at least one pod. A ServiceMonitor in an empty
+  # namespace has nothing to select; see the note above.
+  oc get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"\n"}{end}' \
+    2>/dev/null | sort -u > "$d/nswithpods.txt" || : > "$d/nswithpods.txt"
+  local topology
+  topology=$(oc get infrastructure cluster -o jsonpath='{.status.controlPlaneTopology}' 2>/dev/null)
+  local profile
+  profile=$(oc get cm cluster-monitoring-config -n openshift-monitoring \
+    -o jsonpath='{.data.config\.yaml}' 2>/dev/null \
+    | sed -n 's/^[[:space:]]*collectionProfile:[[:space:]]*//p' | head -1)
+  [ -n "$profile" ] || profile=full
+  out=$(python3 - "$d/sm.json" "$d/targets.json" "$d/ev.json" "$MONITORING_ACCEPTED" "$profile" "$d/nswithpods.txt" <<'EOF'
 import json, sys
-items = json.load(open(sys.argv[1]))["items"]
+
+sms = json.load(open(sys.argv[1]))["items"]
+
+# One JSON document per stack, one per line.
+pools = {}
+for line in open(sys.argv[2]):
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        doc = json.loads(line)
+    except Exception:
+        continue
+    for t in doc.get("data", {}).get("activeTargets", []):
+        parts = (t.get("scrapePool") or "").split("/")
+        # serviceMonitor/<namespace>/<name>/<endpoint index>
+        if len(parts) < 3 or parts[0] != "serviceMonitor":
+            continue
+        key = "%s/%s" % (parts[1], parts[2])
+        s = pools.setdefault(key, {"n": 0, "up": 0, "err": ""})
+        s["n"] += 1
+        if t.get("health") == "up":
+            s["up"] += 1
+        elif not s["err"]:
+            s["err"] = (t.get("lastError") or "").strip()
+
+events = {}
+for e in json.load(open(sys.argv[3])).get("items", []):
+    o = e.get("involvedObject") or {}
+    if o.get("kind") == "ServiceMonitor":
+        events["%s/%s" % (o.get("namespace"), o.get("name"))] = (e.get("message") or "").strip()
+
 accepted = {}
 try:
-    for line in open(sys.argv[2]):
+    for line in open(sys.argv[4]):
         line = line.strip()
         if line and not line.startswith("#"):
             name, _, why = line.partition(" ")
             accepted[name] = why.strip()
 except FileNotFoundError:
     pass
-seen = {}
-for e in items:
-    o = e.get("involvedObject") or {}
-    if o.get("kind") != "ServiceMonitor":
+
+active_profile = sys.argv[5]
+ns_with_pods = set(l.strip() for l in open(sys.argv[6]) if l.strip())
+
+nup = 0
+ninert = 0
+nempty = 0
+problems = {}
+for sm in sms:
+    m = sm["metadata"]
+    key = "%s/%s" % (m["namespace"], m["name"])
+    profile = (m.get("labels") or {}).get("monitoring.openshift.io/collection-profile")
+    if profile and profile != active_profile:
+        # A variant for a collection profile this cluster does not run.
+        ninert += 1
         continue
-    key = "%s/%s" % (o.get("namespace"), o.get("name"))
-    seen[key] = (e.get("message") or "").strip()
-for key in sorted(seen):
-    why = seen[key]
-    if key in accepted:
-        print("WARN\t%s rejected; accepted: %s" % (key, accepted[key]))
+    if ns_with_pods and m["namespace"] not in ns_with_pods:
+        # Nothing runs there, so nothing can be scraped.
+        nempty += 1
+        continue
+    s = pools.get(key)
+    if s and s["up"]:
+        nup += 1
+        continue
+    if s:
+        problems[key] = "has %d target(s) and none up: %s" % (
+            s["n"], (s["err"] or "no error reported")[:140])
     else:
-        print("FAIL\t%s rejected: %s" % (key, why[:160]))
-print("COUNT\t%d" % len(seen))
+        ev = events.get(key)
+        if ev:
+            problems[key] = "no target in either Prometheus; rejected: %s" % ev[:140]
+        else:
+            problems[key] = ("no target in either Prometheus, and no event says why "
+                             "(rejected before the event expired, read by no "
+                             "Prometheus, or its selector matches nothing)")
+
+for key in sorted(problems):
+    if key in accepted:
+        print("WARN\t%s %s; accepted: %s" % (key, problems[key], accepted[key]))
+    else:
+        print("FAIL\t%s %s" % (key, problems[key]))
+
+for key in sorted(accepted):
+    if key not in problems and key in pools and pools[key]["up"]:
+        print("STALE\t%s is listed in monitoring-accepted.txt and is being scraped on THIS cluster; "
+              "check the others before removing the line" % key)
+
+print("COUNT\t%d\t%d\t%d\t%d" % (nup, len(problems), ninert, nempty))
 EOF
-) || { bad "could not evaluate ServiceMonitor events"; rm -rf "$d"; return; }
+) || { bad "could not evaluate ServiceMonitor scrapes"; rm -rf "$d"; return; }
   rm -rf "$d"
-  local nrej
-  nrej=$(echo "$out" | awk -F'\t' '$1=="COUNT"{print $2}')
+  local nscraped nprob ninert nempty
+  nscraped=$(echo "$out" | awk -F'\t' '$1=="COUNT"{print $2}')
+  nprob=$(echo "$out" | awk -F'\t' '$1=="COUNT"{print $3}')
+  ninert=$(echo "$out" | awk -F'\t' '$1=="COUNT"{print $4}')
+  nempty=$(echo "$out" | awk -F'\t' '$1=="COUNT"{print $5}')
+  [ -n "$ninert" ] || ninert=0
+  [ -n "$nempty" ] || nempty=0
   while IFS=$'\t' read -r verdict msg; do
     case "$verdict" in
-      FAIL) bad "$msg"; nfail=$((nfail+1)) ;;
-      WARN) warn "$msg" ;;
+      FAIL)  bad "$msg"; nfail=$((nfail+1)) ;;
+      WARN)  warn "$msg" ;;
+      STALE) info "$msg" ;;
     esac
   done <<< "$(echo "$out" | grep -v '^COUNT')"
-  [ "$nfail" -eq 0 ] && ok "$nsm ServiceMonitor(s); $nrej rejected, none unexplained"
+  [ "$ninert" -gt 0 ] && info "$ninert ServiceMonitor(s) skipped: variants for a collection profile other than '$profile'"
+  [ "$nempty" -gt 0 ] && info "$nempty ServiceMonitor(s) skipped: their namespace holds no pods${topology:+ (controlPlaneTopology $topology)}"
+  [ "$nfail" -eq 0 ] && ok "$nsm ServiceMonitor(s) in $nread Prometheus stack(s); $nscraped scraped, $nprob not, none unexplained"
 }
 
 # --------------------------------------------------------------- T-28 ------

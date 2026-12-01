@@ -1,38 +1,43 @@
-# ServiceMonitors the Prometheus Operator rejects, accepted as recorded gaps
-# for verify.sh T-27. One per line: <namespace>/<name> <reason>. A rejected
-# ServiceMonitor not listed here FAILs.
+# ServiceMonitors that collect nothing, accepted as recorded gaps for
+# verify.sh T-27. One per line: <namespace>/<name> <reason>. Anything not
+# listed here FAILs.
 #
-# A rejected ServiceMonitor collects nothing and says so only in an
-# InvalidConfiguration event, so the namespace looks monitored while no data
-# arrives. Only the absence of metrics gives it away, which is why this
-# check exists.
+# A ServiceMonitor that collects nothing leaves its namespace looking
+# monitored while no data arrives. Only the absence of metrics gives it
+# away, which is why this check exists.
 #
-# All of these have the same cause: the operator writes a ServiceMonitor for
-# platform monitoring (bearer token file, platform certificate paths) into a
-# namespace carrying no openshift.io/cluster-monitoring label, so the
-# platform Prometheus will not read it and user workload monitoring refuses
-# anything that reads the filesystem. We own every one of these namespaces
-# through a chart, so all six are fixed by oac-apps#302, which gives
-# operator-library.namespace the ability to carry labels and sets this one.
-# MOC-issues #834.
+# T-27 was rewritten on 2026-11-30 (MOC-issues #836) to ask the scrape
+# rather than the Kubernetes event. The event-based version read
+# reason=InvalidConfiguration, and events outlive the fault by their TTL, so
+# it lagged in both directions: it kept reporting the six rejections below
+# after oac-apps#302 and #310 had fixed them, and - the half that mattered -
+# a monitor rejected longer ago than the TTL leaves no event at all, so a
+# namespace dead for days was exactly what it could not see.
 #
-# oac-apps#302 merged and synced 2026-11-30. Every one of these events now
-# dates from 17:21 UTC, the moment of that sync, when the operator rejected
-# each monitor one last time before the label took effect; none has fired
-# since. T-27 reads Kubernetes events, which outlive the fault by their TTL,
-# so these lines stay until the events age out and then come out. Worth
-# knowing about T-27 in general: an event-based check reports a fixed fault
-# until the event expires, and would miss a fault whose events already have.
-# Confirm against the scrape itself, not the event. Done 2026-11-30 after
-# oac-apps#310: every monitor listed here is being scraped. The hub reads
-# 285/285 on the platform stack and 85/89 on user workload, where the four
-# remaining are OLM targets returning 401 in the two clusters-* namespaces -
-# the scrape arrives and is refused on credentials, which is neither a
-# rejected monitor nor a policy. compliant-dev-workload0 reads 92/92.
+# The six fixed entries are gone from this file as a result. They are listed
+# here for the record, all verified scraped on 2026-11-30: metallb-system
+# controller-monitor and speaker-monitor, external-dns-operator, patch-
+# operator, openshift-storage lvms-operator, openshift-nfd nfd-controller-
+# manager. Fixed by oac-apps#302 (the cluster-monitoring label) and #310
+# (letting the scrape through the namespace's own default-deny).
+#
+# What replaced them is what the event-based check never saw. Entries below
+# were found by reading the target list in both Prometheus stacks.
+#
+# Not listed, and not a gap: OpenShift ships duplicate ServiceMonitors
+# labelled monitoring.openshift.io/collection-profile for profiles the
+# cluster is not running - six here for "minimal" while the cluster runs
+# "full". T-27 skips those by the label, because it is a property of the
+# platform rather than a gap on any one cluster.
 
-metallb-system/controller-monitor fixed by oac-apps#302, merged 2026-11-30; stale event. Verified scraping: 7/7 targets up on compliant-dev-infra and 3/3 on compliant-dev-workload0, with oac-apps#301's default-deny in place. Remove when the event ages out
-metallb-system/speaker-monitor fixed by oac-apps#302, merged 2026-11-30; stale event. The speaker metrics are how L2 or BGP trouble would show, and they arrive now. Remove when the event ages out
-external-dns-operator/external-dns-operator-metrics-monitor fixed by oac-apps#302 and #310, both merged 2026-11-30; stale event. #302 made the monitor acceptable and #310 allowed the scrape through this namespace's default-deny. Verified: hub platform Prometheus is 285/285, all up. Remove when the event ages out
-openshift-storage/lvms-operator-metrics-monitor fixed by oac-apps#302, merged 2026-11-30; stale event. 4/4 up, and prometheus-lvmo-rules now has the topolvm_* metrics it alerts on: T-28 passes all 78 rules. Remove when the event ages out
-openshift-nfd/nfd-controller-manager-metrics-monitor fixed by oac-apps#302, merged 2026-11-30. Hypervisor rather than hub; same shape as openshift-storage, with its own alert rule waiting on the same metrics. It has no guardrails entry, so no policy stands in the way. Remove when verified there
-patch-operator/patch-operator-controller-manager-metrics-monitor fixed by oac-apps#302 and #310, both merged 2026-11-30; stale event. Verified on both clusters: hub platform 285/285 and compliant-dev-workload0 92/92, all up. Moot in the medium term either way, since patch-operator is being removed (MOC-issues #831). Remove when the event ages out
+clusters-andalusia/catalog-operator hosted control plane; the scrape arrives and is refused with HTTP 401 by OLM's own endpoint, so this is a credentials question, not a rejected monitor and not a NetworkPolicy. Same on every hosted cluster. Tracked with the other hosted-cluster monitoring questions
+clusters-andalusia/olm-operator as above, same hosted cluster
+clusters-compliant-dev-workload0/catalog-operator as above, on the other hosted control plane
+clusters-compliant-dev-workload0/olm-operator as above, on the other hosted control plane
+openshift-image-registry/image-registry the internal registry is managementState=Removed on this hub, so there are no registry pods for the monitor to select. The monitor ships with the operator regardless. Remove this line if a registry is ever enabled here
+openshift-logging/logging-loki-ruler-monitor the LokiStack declares no `rules`, so the operator deploys no ruler pods and the monitor selects nothing. Expected until log-based alerting is configured; pairs with the alerting work on MOC-issues #784
+nvidia-gpu-operator/nvidia-dcgm-exporter compliant-dev-workload0 runs the GPU Operator in sandbox/vfio mode so the GPUs can be passed through to VMs. The ClusterPolicy has dcgmExporter enabled and the Service exists, but no exporter pods are deployed in that mode - there is no host driver to export from - so the Service has no endpoints. GPU metrics are therefore not collected on that cluster although the configuration says they are
+nvidia-gpu-operator/nvidia-node-status-exporter as above, same cluster and same cause
+openshift-cluster-node-tuning-operator/node-tuning-operator hosted cluster: the operator itself runs in the management cluster, so the guest holds only the tuned daemonset. The Service exists with no endpoints
+openshift-cluster-storage-operator/cluster-storage-operator hosted cluster, as above
+openshift-network-operator/network-operator hosted cluster, as above; the guest holds only the iptables-alerter daemonset
