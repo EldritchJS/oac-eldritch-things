@@ -1,7 +1,13 @@
 # RHADS on the compliance clusters: plan
 
-*Draft, 2026-11-16. Nothing here is installed. Findings behind it:
+*Drafted 2026-11-16. Findings behind it:
 [tests/operator-fips-inventory.md](tests/operator-fips-inventory.md#rhads-explored-on-andalusia-2026-11-16).*
+
+> **Superseded in part, 2026-12-03.** This was written when nothing was
+> installed and no compliant hub existed. Trusted Artifact Signer, Quay and
+> OpenShift Pipelines now run on `compliant-dev-infra` — **on the hub
+> itself**, not on a hosted cluster as Track 2A describes. That placement is
+> deliberate and temporary; see [Where RHADS actually runs](#where-rhads-actually-runs).
 
 ## What we are adding
 
@@ -188,6 +194,71 @@ Section 0 lists what the new name changes in each repo.
 Keep Track 1 only, and put RHADS on the first compliant hub whenever one
 exists. Costs nothing; delays the compliance answer.
 
+## Where RHADS actually runs
+
+As of 2026-12-03, on `compliant-dev-infra`, the hub:
+
+| | |
+| --- | --- |
+| Trusted Artifact Signer | `Securesign/securesign` Ready; Fulcio, Rekor, Trillian, CTlog, TUF, console. `rhtas-operator.v1.5.1` |
+| Quay | `moc-quay` v5.0.0, `registry.apps.compliant-dev-infra...` |
+| OpenShift Pipelines | `openshift-pipelines-operator-rh.v1.24.4` |
+| RHTPA, RHDH | not installed; both fail FIPS (see the table above) |
+
+Track 2A says RHADS goes on a *hosted cluster* of the compliant hub. It is
+on the hub. Recording the gap rather than quietly leaving the plan and the
+cluster disagreeing.
+
+### Why that is not where it should end up
+
+Independently of what this plan says, a hub is the wrong home for
+tenant-facing services. [HUB-SPOKE.md](HUB-SPOKE.md#2-the-hub-is-in-the-boundary)
+has the compliance argument: the hub holds every workload cluster's etcd,
+its encryption key, its audit log and its admin kubeconfig, and runs ACM and
+Argo CD with write access everywhere, so its access model is a small
+hub-admin group and no tenant access at all. A signing service, a container
+registry and a build pipeline are tenant-facing by definition.
+
+The operational arguments stand on their own:
+
+- **Blast radius, demonstrated.** On 2026-12-02 the four Ingress objects the
+  rhtas-operator creates deadlocked with a hub-wide ACM policy and left the
+  hub's ingress reloading every five seconds for 38 hours
+  ([ROUTER-RELOAD-ISSUE.md](ROUTER-RELOAD-ISSUE.md)). A workload on a spoke
+  could not have reached the hub's router.
+- **Upgrade coupling.** Every hosted control plane rides on a hub upgrade,
+  which makes it the riskiest change there is. Each extra operator is one
+  more thing that has to be regression-tested before one.
+- **Noisy neighbour.** Pipelines builds are bursty CPU; hosted-cluster etcd
+  is latency-sensitive. They do not belong on the same nodes.
+- **Credentials.** A registry attracts push and pull credentials from
+  everywhere, and colocating that with cluster-admin control over every
+  cluster reads badly in an incident review, dev or not.
+
+### The complication worth knowing
+
+A hosted cluster's control plane *runs on the hub*: its etcd, API server and
+audit log are hub pods. Moving RHADS to a hosted cluster of
+`compliant-dev-infra` therefore does not get it off the hub's hardware. What
+it does buy is real — tenant users authenticate to the spoke's API rather
+than the hub's, workloads run on spoke workers, ingress is the spoke's, and
+a policy fight like the one above stays local — but the isolation is
+partial, not clean. Anyone proposing the move should say which of those
+properties they are buying.
+
+### Why it has not moved
+
+Not inertia. Moving Trusted Artifact Signer means migrating a signing trust
+root: Fulcio's CA and Rekor's transparency log are not things to recreate
+casually, and Quay holds registry data. That is a migration problem, not a
+redeploy, and it has not been planned. `compliant-dev-workload0` now exists,
+so the "nowhere to put it" constraint that applied in November has gone.
+
+This is a dev cluster with no CUI or ePHI on it, so nothing here is a live
+compliance finding. It is a rehearsal that currently rehearses the wrong
+shape, which matters because the practice built in dev is the one that
+ships.
+
 ## Track 3: what compliance needs from RHADS, wherever it runs
 
 Each becomes an item in the SSP or a POA&M entry.
@@ -212,5 +283,8 @@ Each becomes an item in the SSP or a POA&M entry.
 - **Red Hat:** FIPS plans for RHTPA and RHDH; is RHTAS with an external
   Keycloak (mocsso) supported; is RHADS supported on hosted control planes.
 - **Hardware** for option A, and when.
+- **Moving RHADS off the hub:** what migrating Fulcio's CA and Rekor's log
+  actually involves, and whether a hosted cluster of the same hub buys
+  enough to be worth it.
 - **jetty's future role** if option B: hypervisor and GPU test bed, or
   compliant cluster.
