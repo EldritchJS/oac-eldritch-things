@@ -1,13 +1,34 @@
-# Hub ingress reloads every 5 seconds — OPEN 2026-12-03
+# Hub ingress reloads every 5 seconds — RESOLVED 2026-12-03
 
 > Angle-bracket values like `<ingress-vip>` are **redacted internal
 > addresses**, not blanks to fill in. This repo is public; see the top-level
 > README § Conventions.
 
-> **STATUS: fix proposed, loop still running.** Tracked as
-> [MOC-issues #853](https://github.com/CCI-MOC/MOC-issues/issues/853). The
-> chart change is [oac-apps #339](https://github.com/CCI-MOC/oac-apps/pull/339),
-> open for review; nothing is applied to `compliant-dev-infra` yet.
+> **STATUS: FIXED.** [oac-apps #339](https://github.com/CCI-MOC/oac-apps/pull/339)
+> merged 15:01 UTC and Argo CD had it on the hub 25 seconds later. The router
+> went from 58 reloads per pod per five minutes to **zero in three minutes**.
+> Tracked as [MOC-issues #853](https://github.com/CCI-MOC/MOC-issues/issues/853).
+>
+> Measured at 15:08 UTC, after the sync:
+>
+> | | before | after |
+> | --- | --- | --- |
+> | router reloads | 58 per pod per 5 min | 0 in 3 min, both pods |
+> | route update events in 30 s | 16 | 0 |
+> | haproxy generations, VIP node | 9-14, oldest 13.7 h | 5, draining |
+> | that router pod's memory | 235-253Mi | 180Mi |
+> | `route-rate-limits` | flipping Compliant/NonCompliant | Compliant, stably |
+>
+> Coverage elsewhere is intact, which was the risk in a guard like this one:
+> the policy still has 21 related objects across 7 namespaces and 0 in
+> `trusted-artifact-signer`. `stackrox/central`, `quay/moc-quay-quay` and
+> `observability/grafana` all still carry the rate-limit annotations. The
+> backlog of soft-stopped haproxy processes is draining on its own as
+> connections close; no router restart was needed.
+>
+> **Still open:** the four TAS routes now have no rate limit (SC-5) and no IP
+> allowlist (SC-7), and the RHACS symptom that started this is unexplained.
+> Both are on #853. Everything below is the diagnostic record.
 
 ---
 
