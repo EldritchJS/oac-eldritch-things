@@ -7,7 +7,8 @@
 > **STATUS: FIXED.** [oac-apps #339](https://github.com/CCI-MOC/oac-apps/pull/339)
 > merged 15:01 UTC and Argo CD had it on the hub 25 seconds later. The router
 > went from 58 reloads per pod per five minutes to **zero in three minutes**.
-> Tracked as [MOC-issues #853](https://github.com/CCI-MOC/MOC-issues/issues/853).
+> Tracked as [MOC-issues #853](https://github.com/CCI-MOC/MOC-issues/issues/853),
+> closed 2026-12-03 once both follow-ons below were done.
 >
 > Measured at 15:08 UTC, after the sync:
 >
@@ -41,6 +42,10 @@
 > exit when their last connection closes. Which connections those are is not
 > visible from inside the pod, and a router rollout would clear them at once,
 > but 80Mi on an idle node did not justify one.
+>
+> Nothing here is outstanding. The one loose thread, if anyone wants the
+> memory back sooner, is a `rollout restart` of `router-default` to clear the
+> five old haproxy generations; it was not judged worth doing for 80Mi.
 >
 > Everything below is the diagnostic record.
 
