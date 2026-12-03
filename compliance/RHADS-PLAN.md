@@ -259,6 +259,41 @@ compliance finding. It is a rehearsal that currently rehearses the wrong
 shape, which matters because the practice built in dev is the one that
 ships.
 
+### In progress: signing moved to the spoke (2026-12-03)
+
+Underway, not finished.
+
+| step | state |
+| --- | --- |
+| Values for `compliant-dev-workload0` (its own SA issuer, its own route hostnames for Chains) | done, fork `rhads-signing` `cce2237` |
+| Argo app `compliant-dev-workload0-rhtas`, destination the spoke through the ACM cluster-proxy | done, Synced |
+| Chart creates the volumes it names | done, `6d08c1f` -- see below |
+| `Securesign` Ready on the spoke | in progress |
+| `cosign` sign and verify one image against the new Fulcio and Rekor | **not done** |
+| `compliant-dev-workload0-pipelines` app | **not created** |
+| Delete `hub-rhtas-test` and `hub-pipelines-test` | **not done**; prune will take the hub resources with them |
+
+Nothing is broken by stopping here: the hub instance is untouched and still
+running, and the spoke instance is additional.
+
+**A chart bug the move exposed.** Naming a pvc in the Securesign CR switches
+the operator from creating that volume to looking for one by that name, so on
+a cluster where it does not exist nothing creates it. `trillian-db` sat
+Pending on `persistentvolumeclaim "trillian-mysql" not found`, Rekor and TUF
+never initialised, and `Securesign` reported only `Ready=False Pending` with
+no hint that storage was the reason. The names cannot be dropped -- they are
+what makes a rebuild reuse the surviving volume rather than fail on
+`accessModes is immutable when a PVC name is not specified` -- so the chart
+now creates them, with `Delete=false` where `retain: true`. This was
+invisible on the hub, whose volumes an earlier unnamed deploy had already
+created. One cluster is not proof that a chart works.
+
+**Ben's view, 2026-12-03:** RHADS should end up on hub *and* spoke, and the
+hub is the better place to start because it covers the most use cases. That
+is not settled here. It is worth noting that the spoke path is the half
+nobody had proven -- the hub ran it for a day -- and proving it is what found
+the volume bug.
+
 ## Track 3: what compliance needs from RHADS, wherever it runs
 
 Each becomes an item in the SSP or a POA&M entry.
