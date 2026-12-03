@@ -1,8 +1,8 @@
 # Hub ingress reloads every 5 seconds — RESOLVED 2026-12-03
 
-> Angle-bracket values like `<ingress-vip>` are **redacted internal
-> addresses**, not blanks to fill in. This repo is public; see the top-level
-> README § Conventions.
+> Angle-bracket values like `<ingress-vip>`, `<client-a>` and `<client-b>`
+> are **redacted internal addresses**, not blanks to fill in. This repo is
+> public; see the top-level README § Conventions.
 
 > **STATUS: FIXED.** [oac-apps #339](https://github.com/CCI-MOC/oac-apps/pull/339)
 > merged 15:01 UTC and Argo CD had it on the hub 25 seconds later. The router
@@ -26,9 +26,12 @@
 > backlog of soft-stopped haproxy processes is draining on its own as
 > connections close; no router restart was needed.
 >
-> **Still open:** the four TAS routes now have no rate limit (SC-5) and no IP
-> allowlist (SC-7), and the RHACS symptom that started this is unexplained.
-> Both are on #853. Everything below is the diagnostic record.
+> **Both loose ends are now closed too.** SC-5/SC-7 coverage for those routes
+> is restored by [oac-apps #343](https://github.com/CCI-MOC/oac-apps/pull/343),
+> which annotates the Ingress instead; and the RHACS symptom has been traced
+> to a single client, see [Who was dropping the
+> connections](#who-was-dropping-the-connections). Everything below is the
+> diagnostic record.
 
 ---
 
@@ -192,10 +195,62 @@ remaining evidence points off the cluster:
   route exists, and the name resolves to `<ingress-vip>` from another machine
   on the VPN, as does any name under `*.apps`.
 
-The honest conclusion is that this looks like one client's path to the
-cluster — VPN or resolver — and not RHACS. The way to settle it is to try the
-same page from a different network and note whether anything else drops at the
-same moment. Until that is done it stays an open question, not a finding.
+The honest conclusion at this point was that this looked like one client's
+path to the cluster rather than RHACS — but looking like it is not knowing
+it. See below.
+
+## Who was dropping the connections
+
+Settling it did not need the user to retry from another network after all.
+The ingress VIP node was sampled with `ss` every two seconds for six minutes,
+recording every established connection on port 443, and the resulting
+connection lifetimes were lined up against the GOAWAY timestamps in Central's
+log.
+
+One client stands out, and one on the same subnet proves it is not the
+subnet:
+
+| client | connections in 6 min | median life | deaths |
+| --- | --- | --- | --- |
+| `<client-a>` | 27 | 47 s | 21 |
+| `<client-b>` | 1 | 361 s, the whole window | 0 |
+
+Then the correlation. Central logged five GOAWAYs in that window, and **all
+five** fall within three seconds of a `<client-a>` connection ending:
+
+```
+GOAWAY 15:13:39   death 15:13:39
+GOAWAY 15:14:11   death 15:14:11
+GOAWAY 15:15:45   deaths 15:15:44, 15:15:48
+GOAWAY 15:15:49   deaths 15:15:48, 15:15:50
+GOAWAY 15:17:19   deaths 15:17:18, 15:17:20
+```
+
+The remaining deaths are that client's connections to other routes, which
+produce no GOAWAY in Central's log because they never reach Central.
+
+The shape of the failure names it. Those 21 deaths are not spread evenly:
+they arrive in bursts of 5, 3, 2 and 2 at a single instant.
+
+```
+<client-a>  deaths per instant: 5 3 2 2 1 1 1 1 1 1 1 1 1
+<client-b>  deaths per instant: (none)
+```
+
+Five established connections cannot time out in the same second. They die
+together because the path carrying all of them went away for a moment. That
+is a link drop at the client, and it accounts for every symptom in the
+original report: the in-flight XHRs abort together (`NS_BINDING_ABORTED` on
+`metadata`, `status` and `checks` at once), the health poll fails and then
+recovers (the green banner), the compliance query never returns inside its
+10 s budget, and a DNS lookup attempted during one of the gaps gives "Server
+Not Found".
+
+It is not the VPN as a whole and not the resolver. `<client-b>` sat on the
+same subnet, reached the same VIP, and held one connection for the entire six
+minutes without a single drop. The fault is that one endpoint's network path:
+Wi-Fi, the machine's own VPN client, or whatever sits between it and the
+cluster. Not RHACS, and not the hub.
 
 ## The fix
 
