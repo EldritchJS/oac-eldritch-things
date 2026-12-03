@@ -209,3 +209,113 @@ visible:
 The node swap was the newest change, so it drew the suspicion. It was not
 involved. The thing that found the loop was counting log lines per unit time
 rather than reading them.
+
+---
+
+## Appendix: seeing it for yourself
+
+Four commands against the hub. Point `KUBECONFIG` at a cluster-admin
+kubeconfig for `compliant-dev-infra` first. Output shown is from
+2026-12-03 13:14 UTC, while the loop was running.
+
+### 1. Count the reloads
+
+```sh
+oc -n openshift-ingress get pods \
+  -l ingresscontroller.operator.openshift.io/deployment-ingresscontroller=default -o name |
+while read p; do
+  echo "$p: $(oc -n openshift-ingress logs ${p#pod/} --since=5m | grep -c 'router reloaded')"
+done
+```
+
+```
+pod/router-default-6f5888865c-96fr6: 58
+pod/router-default-6f5888865c-lxrnc: 58
+```
+
+Fifty-eight reloads in five minutes, on both pods. A cluster that is not in
+this state gives you 0.
+
+### 2. See the five-second cadence
+
+A count can hide a burst; the timestamps cannot.
+
+```sh
+oc -n openshift-ingress logs deploy/router-default --since=1m |
+  awk '/router reloaded/{print $2}' | tail -8
+```
+
+```
+13:14:22.416020
+13:14:27.426023
+13:14:34.100451
+13:14:39.129925
+13:14:44.088475
+13:14:49.108655
+13:14:54.085543
+13:14:59.101606
+```
+
+Five seconds apart. That is `RELOAD_INTERVAL`, the router's floor — so this is
+not something happening every five seconds, it is something continuous being
+rate-limited.
+
+### 3. Find what is driving it
+
+The router reloads when a route changes, so watch the routes.
+
+```sh
+oc -n trusted-artifact-signer get routes -w --no-headers
+```
+
+Four routes, one event each about every five seconds, indefinitely:
+`console-ui-cztk5`, `fulcio-server-8mlpm`, `rekor-server-jlpk9`, `tuf-xsmdp`.
+Those are the Ingress-generated routes that `route-rate-limits` and
+`ingress-to-route-controller` take turns rewriting.
+
+### 4. See what it costs
+
+This matters more than the log noise.
+
+```sh
+oc -n openshift-ingress get pods \
+  -l ingresscontroller.operator.openshift.io/deployment-ingresscontroller=default \
+  -o custom-columns=P:.metadata.name,N:.spec.nodeName --no-headers |
+while read p n; do
+  echo "$n haproxy=$(oc -n openshift-ingress exec $p -- pgrep -c -f 'haproxy -f') \
+mem=$(oc -n openshift-ingress adm top pod $p --no-headers | awk '{print $3}')"
+done
+```
+
+```
+moc-r4pcc06u03-n04  haproxy=1  mem=96Mi
+moc-r4pcc06u03-n03  haproxy=9  mem=235Mi
+```
+
+Each reload soft-stops the previous haproxy, which then lives until its last
+connection closes. On the node holding the ingress VIP they stack up. The
+process count swings between roughly 1 and 14 depending on when you catch it;
+the memory gap against the other node is the steadier signal.
+
+### Two further checks
+
+The compliance API, to show the backend is not the problem. With the admin
+password from `oc -n stackrox get secret central-htpasswd -o jsonpath='{.data.password}' | base64 -d`
+and a port-forward to `svc/central`:
+
+```sh
+curl -sk -u "admin:$PW" -w 'HTTP %{http_code} total=%{time_total}\n' -o /dev/null \
+  "https://localhost:18443/v2/compliance/scan/results/profiles/ocp4-cis/checks?query.pagination.limit=10"
+```
+
+0.46–0.58 s inside the cluster, 0.12–0.27 s through the public route, against
+the UI's 10 s timeout.
+
+Who is writing to the routes, from the kube-apiserver audit log on each master
+(`ingress-to-route-controller` and `config-policy-controller-sa` both appear,
+on the same four objects):
+
+```sh
+oc adm node-logs <master> --path=kube-apiserver/audit.log |
+  grep '"resource":"routes"' | tail -400
+```
