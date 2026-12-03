@@ -153,6 +153,17 @@ Two things this did **not** prove, and neither is a defect:
   headlessly anyway. Access control is therefore still unverified end to
   end.
 
+  **Why it did not answer (found 2026-12-03).** Not the oauth-proxy. The
+  same `routeAnnotations` policies that put the allowlist on the route set
+  it to `10.20.0.0/16`, the network the cluster's ingress VIP is on rather
+  than any network a client comes from; a laptop on the VPN arrives from
+  `10.208.0.0/23` and haproxy rejects it after the TLS handshake without a
+  response. Every annotated route on `compliant-dev-workload0` was
+  unreachable from a workstation, not just this one. See
+  [RHADS-PLAN.md](RHADS-PLAN.md#the-route-allowlist-blocks-the-signing-routes-2026-12-03);
+  the fix adds the VPN pool and the pod network. The oauth-proxy path is
+  still untested, now for the original reason alone.
+
 ## Fitting it to oac-apps
 
 **Decision (2026-11-05): no Grafana operator on compliant clusters.** The

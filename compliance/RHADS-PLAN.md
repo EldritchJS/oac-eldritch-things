@@ -205,6 +205,11 @@ As of 2026-12-03, on `compliant-dev-infra`, the hub:
 | OpenShift Pipelines | `openshift-pipelines-operator-rh.v1.24.4` |
 | RHTPA, RHDH | not installed; both fail FIPS (see the table above) |
 
+And, since later the same day, a second instance on
+`compliant-dev-workload0`, the spoke: its own Trusted Artifact Signer with
+its own trust root, and its own Pipelines with Chains pointed at it. Quay
+stays on the hub. See [Signing on the spoke](#signing-on-the-spoke-2026-12-03).
+
 Track 2A says RHADS goes on a *hosted cluster* of the compliant hub. It is
 on the hub. Recording the gap rather than quietly leaving the plan and the
 cluster disagreeing.
@@ -259,22 +264,77 @@ compliance finding. It is a rehearsal that currently rehearses the wrong
 shape, which matters because the practice built in dev is the one that
 ships.
 
-### In progress: signing moved to the spoke (2026-12-03)
+### Signing on the spoke (2026-12-03)
 
-Underway, not finished.
+Running and proven, except from a pipeline. One blocker left, below.
 
 | step | state |
 | --- | --- |
-| Values for `compliant-dev-workload0` (its own SA issuer, its own route hostnames for Chains) | done, fork `rhads-signing` `cce2237` |
+| Values for `compliant-dev-workload0` (its own SA issuer, its own route hostnames for Chains) | done, fork `rhads-signing` `5cfaf3d` |
 | Argo app `compliant-dev-workload0-rhtas`, destination the spoke through the ACM cluster-proxy | done, Synced |
-| Chart creates the volumes it names | done, `6d08c1f` -- see below |
-| `Securesign` Ready on the spoke | in progress |
-| `cosign` sign and verify one image against the new Fulcio and Rekor | **not done** |
-| `compliant-dev-workload0-pipelines` app | **not created** |
-| Delete `hub-rhtas-test` and `hub-pipelines-test` | **not done**; prune will take the hub resources with them |
+| Chart creates the volumes it names | done, `107b618` -- see below |
+| `Securesign` Ready on the spoke | **done**; Fulcio, Rekor, Trillian, CTlog and TUF all Running, the three volumes Bound on `pure-fb-nfsv4` |
+| `compliant-dev-workload0-pipelines` app | **done**; `openshift-pipelines-operator-rh.v1.24.4` installed, `TektonChain` v0.29.9 Ready, `chains-config` carries this cluster's Fulcio, Rekor and TUF URLs and its SA issuer |
+| `cosign` sign and verify against the new Fulcio and Rekor | **done**, as a blob -- see below |
+| A pipeline whose image Chains signs | **blocked** on the route allowlist, below |
+| Delete `hub-rhtas-test` and `hub-pipelines-test` | **not planned.** Ben wants hub *and* spoke; the hub instance stays |
 
 Nothing is broken by stopping here: the hub instance is untouched and still
 running, and the spoke instance is additional.
+
+**Signing works, shown end to end.** From a pod on the spoke, against the
+services directly:
+
+- Fulcio issued a certificate for `system:serviceaccount:trusted-artifact-signer:default`
+  on a token minted with audience `sigstore`. Its SAN is
+  `URI:https://kubernetes.io/namespaces/trusted-artifact-signer/serviceaccounts/default`
+  and its issuer is `O = Massachusetts Open Cloud, CN = fulcio-server-trusted-artifact-signer.apps.compliant-dev-workload0...`,
+  so the chart's `organizationName` and this cluster's own SA issuer are
+  both in the certificate rather than the hub's.
+- Rekor logged it at **index 0**: a fresh transparency log, which is what a
+  fresh trust root should look like.
+- `cosign verify-blob` against the TUF root returned `Verified OK`, and
+  returned `invalid signature` after one byte was appended to the file.
+
+That is the signing service proven. What is not proven is Tekton Chains
+signing a build, because of this:
+
+### The route allowlist blocks the signing routes (2026-12-03)
+
+`platform-hardening`'s `routeAnnotations` puts
+`haproxy.router.openshift.io/ip_whitelist: 10.20.0.0/16` on every route
+outside `openshift-*` and `kube-*` on `compliant-dev-workload0`. That is the
+network the cluster's ingress VIP sits on, not a network any client comes
+from. Written when the cluster had no admitted route outside `openshift-*`,
+it allowed nothing and blocked nothing. Trusted Artifact Signer's three
+routes are the first it applies to, and it rejects:
+
+- **people**: a laptop on the WireGuard VPN arrives from `10.208.0.0/23`
+  (oac-infra `docs/vpn-access.md`), so `cosign` cannot reach Fulcio, Rekor
+  or TUF from a workstation;
+- **this cluster's own pods**: a pod that uses a route's public hostname
+  arrives with its pod IP, `10.132.0.0/14` here. Tekton Chains signs to the
+  Fulcio route by name, so it cannot sign at all until that is allowed.
+
+Shown rather than argued: a new route in `trusted-artifact-signer` answered
+`200`, and answered nothing a few seconds later once the ACM policy had put
+the annotation on it. The hub has the rate limits but no allowlist, which is
+why the hub instance never hit this.
+
+haproxy rejects after the TLS handshake and sends nothing, so the symptom is
+an empty reply or an EOF and it reads as a broken backend.
+
+**Fix:** add the VPN pool and the cluster's pod network to the allowlist --
+`cidrs: 10.20.0.0/16 10.208.0.0/23 10.132.0.0/14` -- in
+`values/compliant-dev-infra/local-cluster/platform-hardening.yaml`. On the
+fork as `route-allowlist-vpn-pods` `5ca3899`; it needs a PR to oac-apps
+main, since the hub runs `platform-hardening` from main.
+
+This also explains an earlier note. [GRAFANA-FIPS-IMAGE.md](GRAFANA-FIPS-IMAGE.md)
+recorded on 2026-11-25 that a request to the Grafana route "did not answer
+within the timeout from a laptop on the VPN" and left the oauth-proxy's HTTP
+path unverified. It was the allowlist, on the same cluster, for the same
+reason.
 
 **A chart bug the move exposed.** Naming a pvc in the Securesign CR switches
 the operator from creating that volume to looking for one by that name, so on
