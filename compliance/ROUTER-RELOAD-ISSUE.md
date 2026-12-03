@@ -1,4 +1,4 @@
-# Hub ingress reloads every 5 seconds — RESOLVED 2026-12-03
+# Hub ingress reloads every 5 seconds — FIXED 2026-12-03, symptom still open
 
 > Angle-bracket values like `<ingress-vip>`, `<client-a>` and `<client-b>`
 > are **redacted internal addresses**, not blanks to fill in. This repo is
@@ -34,8 +34,9 @@
 > 25 related objects, up from 21, and the whole thing cost exactly two router
 > reloads, five seconds apart, after which it went quiet again.
 >
-> The RHACS symptom is traced to a single client: see [Who was dropping the
-> connections](#who-was-dropping-the-connections).
+> **The RHACS symptom that started this is still open**, and an earlier
+> version of this page got it wrong. See [What the reported symptom
+> actually is](#what-the-reported-symptom-actually-is).
 >
 > Five haproxy generations remain on the VIP node, three of them about 16
 > hours old, holding the router pod at 182Mi against 100Mi for its peer. They
@@ -43,9 +44,9 @@
 > visible from inside the pod, and a router rollout would clear them at once,
 > but 80Mi on an idle node did not justify one.
 >
-> Nothing here is outstanding. The one loose thread, if anyone wants the
-> memory back sooner, is a `rollout restart` of `router-default` to clear the
-> five old haproxy generations; it was not judged worth doing for 80Mi.
+> Outstanding: the reported RHACS symptom, above. Also, if anyone wants the
+> memory back sooner, a `rollout restart` of `router-default` clears the five
+> old haproxy generations; it was not judged worth doing for 80Mi.
 >
 > Everything below is the diagnostic record.
 
@@ -212,61 +213,89 @@ remaining evidence points off the cluster:
   on the VPN, as does any name under `*.apps`.
 
 The honest conclusion at this point was that this looked like one client's
-path to the cluster rather than RHACS — but looking like it is not knowing
-it. See below.
+path to the cluster rather than RHACS. That conclusion was wrong, or at
+least unfounded, and the next section replaces it.
 
-## Who was dropping the connections
+## What the reported symptom actually is
 
-Settling it did not need the user to retry from another network after all.
-The ingress VIP node was sampled with `ss` every two seconds for six minutes,
-recording every established connection on port 443, and the resulting
-connection lifetimes were lined up against the GOAWAY timestamps in Central's
-log.
+An earlier version of this page claimed the symptom was traced to one
+client's network path, on the strength of connection-churn sampling on the
+VIP node. **That was wrong twice over**, and both mistakes are worth keeping
+on the page.
 
-One client stands out, and one on the same subnet proves it is not the
-subnet:
+**The arrow pointed the other way.** Sampling showed one client's
+connections dying in bursts of five and three at a single instant, and all
+five of Central's GOAWAYs in the window landing within three seconds of one
+of those deaths. That was read as the network dropping the connections and
+the UI reacting. It is far more likely to be the reverse: the ACS UI gives up
+on a request at ten seconds, aborts every XHR in flight, and the browser
+tears the HTTP/2 session down. The bursts are the page abandoning several
+requests at once. A cause was inferred from what was really a symptom.
 
-| client | connections in 6 min | median life | deaths |
-| --- | --- | --- | --- |
-| `<client-a>` | 27 | 47 s | 21 |
-| `<client-b>` | 1 | 361 s, the whole window | 0 |
+**The control was not a control.** A second client on the same subnet
+dropped nothing in six minutes, which was taken as proof that the network
+was fine and the first machine was at fault. That client was not using ACS.
+It proved only that an idle machine stays connected.
 
-Then the correlation. Central logged five GOAWAYs in that window, and **all
-five** fall within three seconds of a `<client-a>` connection ending:
+The user's own test is what broke it open: with the network **disconnected**
+the UI shows a *different* error. So the ten-second timeout happens while
+connectivity is working, and the same failure reproduces on a mobile
+hotspot — a different access network entirely.
 
-```
-GOAWAY 15:13:39   death 15:13:39
-GOAWAY 15:14:11   death 15:14:11
-GOAWAY 15:15:45   deaths 15:15:44, 15:15:48
-GOAWAY 15:15:49   deaths 15:15:48, 15:15:50
-GOAWAY 15:17:19   deaths 15:17:18, 15:17:20
-```
+### What a HAR shows
 
-The remaining deaths are that client's connections to other routes, which
-produce no GOAWAY in Central's log because they never reach Central.
+A three-hour capture from the affected browser, 1630 requests:
 
-The shape of the failure names it. Those 21 deaths are not spread evenly:
-they arrive in bursts of 5, 3, 2 and 2 at a single instant.
+| | |
+| --- | --- |
+| stalled or blocked | 700 of 1630, steady at 3-5 per minute for three hours |
+| `wait` on `/v1/metadata` | bimodal: 843 at a 71 ms median, 260 at **7-9 s**, almost nothing between |
+| worst affected endpoint | `/v1/metadata` — a static version string that touches no database |
+| 299 further requests | `blocked` for exactly 10000 ms, never sent, then aborted |
 
-```
-<client-a>  deaths per instant: 5 3 2 2 1 1 1 1 1 1 1 1 1
-<client-b>  deaths per instant: (none)
-```
+Two things follow. Whatever costs eight seconds is **below the application**:
+`/v1/metadata` does no work, so this is not a slow query, and the compliance
+pages are collateral rather than the cause. And a tight 7-9 s cluster with a
+near-empty middle is the shape of something recovering from a loss, not of a
+server under load.
 
-Five established connections cannot time out in the same second. They die
-together because the path carrying all of them went away for a moment. That
-is a link drop at the client, and it accounts for every symptom in the
-original report: the in-flight XHRs abort together (`NS_BINDING_ABORTED` on
-`metadata`, `status` and `checks` at once), the health poll fails and then
-recovers (the green banner), the compliance query never returns inside its
-10 s budget, and a DNS lookup attempted during one of the gaps gives "Server
-Not Found".
+### The idle-gap correlation
 
-It is not the VPN as a whole and not the resolver. `<client-b>` sat on the
-same subnet, reached the same VIP, and held one connection for the entire six
-minutes without a single drop. The fault is that one endpoint's network path:
-Wi-Fi, the machine's own VPN client, or whatever sits between it and the
-cluster. Not RHACS, and not the hub.
+Lining each request up against the gap since the previous one:
+
+| idle gap before the request | stalled |
+| --- | --- |
+| 1-5 s | **1.0%** (2 of 200) |
+| 5-15 s | **59.7%** (335 of 561) |
+
+The ACS UI polls every 10 seconds. This also explains why the server looked
+healthy from outside: the probe used to "clear" it polled every **5**
+seconds, landing squarely in the one interval that works. A clean result
+from a test that cannot fail is not evidence.
+
+### What is ruled out
+
+| test | result |
+| --- | --- |
+| all 9 pages of checks, with the UI's sort | 0.15-0.24 s each |
+| 360 pagination requests through the public route | 0 over 1 s, max 0.35 s |
+| limit=100, the whole 89 checks, 69 KB | 0.24 s |
+| HTTP/2 through the route, 6 parallel streams | all 200, 0.12-0.15 s |
+| ACS roles and access scopes | all Unrestricted; no per-user scope filtering |
+| OpenShift auth provider | maps every user to role `None`, so the affected session is the same local `admin` identity the tests used |
+| a second admin session, same route, minutes on the page | no error, no banner |
+
+That last row matters: the identity is not the difference, so nothing
+permission- or scope-related explains it. What remains untested is the
+browser's own long-lived HTTP/2 session.
+
+### Where it stands
+
+Open. The weight is on the affected endpoint rather than the cluster, but
+that is a lean and not a finding, and this page has already recorded one
+conclusion that did not survive. The next step is the same machine on a
+different browser, which separates its network stack from its browser
+profile in one move.
 
 ## The fix
 
@@ -331,11 +360,19 @@ visible:
 The node swap was the newest change, so it drew the suspicion. It was not
 involved in any of the three.
 
-Two habits did the work. Counting log lines per unit time rather than reading
-them found the loop. Sampling connection lifetimes and lining them up against
-an application log found the client -- and the control case, a second machine
-on the same subnet that dropped nothing in six minutes, is what turned "looks
-like his network" into a finding rather than a guess.
+Counting log lines per unit time rather than reading them found the loop.
+
+The other half is a warning. Having found something real, it was tempting to
+let it explain the complaint that started the search, and then to read a
+symptom -- connections dying in bursts -- as its cause. Two tests that could
+not fail were offered as proof: a probe polling every 5 seconds when the
+failure needs a 10 second gap, and a "control" client that was idle. Both
+came back clean, and clean was taken for healthy.
+
+What broke it open was the user doing the obvious thing and pulling the
+network cable, which produced a *different* error. One disconfirming test
+from the person with the problem beat three confirming ones from the person
+with the tooling.
 
 ---
 
