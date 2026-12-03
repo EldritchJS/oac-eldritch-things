@@ -15,23 +15,34 @@
 > | --- | --- | --- |
 > | router reloads | 58 per pod per 5 min | 0 in 3 min, both pods |
 > | route update events in 30 s | 16 | 0 |
-> | haproxy generations, VIP node | 9-14, oldest 13.7 h | 5, draining |
-> | that router pod's memory | 235-253Mi | 180Mi |
+> | haproxy generations, VIP node | 9 rising to 13 | 5, and no longer rising |
+> | that router pod's memory | 253Mi | 182Mi |
 > | `route-rate-limits` | flipping Compliant/NonCompliant | Compliant, stably |
 >
-> Coverage elsewhere is intact, which was the risk in a guard like this one:
-> the policy still has 21 related objects across 7 namespaces and 0 in
-> `trusted-artifact-signer`. `stackrox/central`, `quay/moc-quay-quay` and
-> `observability/grafana` all still carry the rate-limit annotations. The
-> backlog of soft-stopped haproxy processes is draining on its own as
-> connections close; no router restart was needed.
+> Coverage elsewhere stayed intact, which was the risk in a guard like this
+> one: the policy still had 21 related objects across 7 namespaces and 0 in
+> `trusted-artifact-signer`, with `stackrox/central`, `quay/moc-quay-quay`
+> and `observability/grafana` all still carrying the rate-limit annotations.
 >
-> **Both loose ends are now closed too.** SC-5/SC-7 coverage for those routes
-> is restored by [oac-apps #343](https://github.com/CCI-MOC/oac-apps/pull/343),
-> which annotates the Ingress instead; and the RHACS symptom has been traced
-> to a single client, see [Who was dropping the
-> connections](#who-was-dropping-the-connections). Everything below is the
-> diagnostic record.
+> **Both loose ends are closed too.**
+> [oac-apps #343](https://github.com/CCI-MOC/oac-apps/pull/343) merged at
+> 15:41 UTC and restored SC-5 coverage by annotating the Ingress instead.
+> Verified at 15:49: all four Ingresses annotated, all four generated routes
+> carrying the annotations, and two `tcp-request content reject` rules in
+> haproxy's backend for each of the four. The policy reports Compliant over
+> 25 related objects, up from 21, and the whole thing cost exactly two router
+> reloads, five seconds apart, after which it went quiet again.
+>
+> The RHACS symptom is traced to a single client: see [Who was dropping the
+> connections](#who-was-dropping-the-connections).
+>
+> Five haproxy generations remain on the VIP node, three of them about 16
+> hours old, holding the router pod at 182Mi against 100Mi for its peer. They
+> exit when their last connection closes. Which connections those are is not
+> visible from inside the pod, and a router rollout would clear them at once,
+> but 80Mi on an idle node did not justify one.
+>
+> Everything below is the diagnostic record.
 
 ---
 
@@ -157,7 +168,7 @@ sets `hard-stop-after`. On the node holding `<ingress-vip>`
 
 ```
 12:44   9 haproxy processes
-12:56  14 haproxy processes, oldest 13.7 hours
+12:56  13 haproxy processes, oldest 13.7 hours
 ```
 
 Router pod memory on that node: **253Mi**, against **92Mi** for its peer on the
@@ -267,7 +278,7 @@ annotations on those are not ours to set.
 Merged at 15:01 UTC; Argo CD had it on the hub 25 seconds later, and the
 reloads stopped dead. Numbers in the status block at the top.
 
-### Restoring the coverage — [oac-apps #343](https://github.com/CCI-MOC/oac-apps/pull/343)
+### Restoring the coverage — [oac-apps #343](https://github.com/CCI-MOC/oac-apps/pull/343), merged
 
 Skipping those routes leaves them with no rate limit (SC-5) and no IP
 allowlist (SC-7). The annotations have to go on the **Ingress** instead:
@@ -290,8 +301,9 @@ That last row is the one that matters. An annotation sitting on an object
 proves nothing; the reject rules in the backend are the limit actually being
 enforced.
 
-The hand-made annotation was removed afterwards, so the hub carries no drift
-that git does not own, and the coverage stays off until #343 merges.
+The hand-made annotation was removed afterwards, so the hub carried no drift
+that git did not own until #343 merged and the policy put the annotations
+back itself. The post-merge numbers are in the status block at the top.
 
 ### Both
 
