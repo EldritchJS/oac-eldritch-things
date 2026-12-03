@@ -1,0 +1,211 @@
+# Hub ingress reloads every 5 seconds — OPEN 2026-12-03
+
+> Angle-bracket values like `<ingress-vip>` are **redacted internal
+> addresses**, not blanks to fill in. This repo is public; see the top-level
+> README § Conventions.
+
+> **STATUS: diagnosed, not fixed.** The loop is still running on
+> `compliant-dev-infra`. The chart change described under
+> [The fix](#the-fix) has not been written or applied.
+
+---
+
+**Short version: RHACS was blamed and RHACS was fine. One of our own ACM
+policies is in an unwinnable fight with an OpenShift controller, and the hub's
+default router has been reloading haproxy every five seconds, continuously,
+since 2026-12-02 01:30.**
+
+Cluster: `compliant-dev-infra` (OCP 4.22, hub) · observed 2026-12-03 12:40–13:00 UTC
+
+---
+
+## Symptom as reported
+
+A user working in the RHACS console saw three things in the same minutes:
+
+- The green banner "The server has become reachable again after a connection
+  problem."
+- "There was an error loading profile checks — timeout of 10000ms exceeded" on
+  the Compliance page, on more than one page of results.
+- In the browser's network tab, `NS_BINDING_ABORTED` on `metadata`, `status`
+  and the `checks?query...` call at once, while other `metadata` and
+  `graphql?opname=healths` calls on the same page returned 200.
+
+A fourth screenshot showed Firefox's "Server Not Found" for the OpenShift
+console route.
+
+The obvious reading was that RHACS was still sick after the previous night's
+`central-db` outage, which had followed swapping the hub's FC430 workers for
+SD530s. That reading was wrong on both counts.
+
+## What RHACS was actually doing
+
+Nothing wrong.
+
+| Check | Result |
+| --- | --- |
+| `central`, `central-db` pods | Running 13h, 0 restarts, 2/2 ready |
+| Central CPU / limit | 23m against a 4-core limit; 825Mi against 8Gi |
+| `central-db` CPU / limit | 21m against an 8-core limit |
+| Cluster operators | all Available, none Progressing or Degraded |
+| Nodes | 3 masters + 3 workers, all Ready |
+| Secured clusters | hub and `compliant-dev-workload0` HEALTHY, contact seconds old |
+| `central-db` connection refused | last at 2026-12-02 23:46:27, none since |
+
+The failing page is not slow either. `/v2/compliance/scan/results/profiles/ocp4-cis/checks`
+at offsets 0, 10 and 40:
+
+- **0.46–0.58 s** from inside the cluster, through a port-forward.
+- **0.12–0.27 s** from a laptop over the VPN, through the public route.
+
+`/v2/compliance/scan/stats/profiles` returns 3 FAIL / 65 PASS / 21 MANUAL = 89
+checks, the same 89 the user's own page header showed. The data was there and
+the API was answering in a fifth of the time the UI waits before giving up.
+
+## What was actually broken
+
+`router-default` reloads haproxy **every five seconds**, and has been doing so
+without pause:
+
+```
+router-default-...-96fr6   350 reloads in 30 minutes
+router-default-...-lxrnc   350 reloads in 30 minutes
+router-hosted-clusters     0
+compliant-dev-workload0    0
+```
+
+Five seconds is `RELOAD_INTERVAL`, the router's floor. The router is not
+reloading every five seconds because something happens every five seconds; it
+is reloading as fast as it is allowed to, because the thing driving it never
+stops.
+
+### The loop
+
+1. On 2026-12-02 01:30 the rhtas-operator created four **Ingress** objects in
+   `trusted-artifact-signer` (`console-ui`, `fulcio-server`, `rekor-server`,
+   `tuf`). OpenShift's `ingress-to-route-controller` turns each into a
+   generated Route — `console-ui-cztk5`, `fulcio-server-8mlpm`,
+   `rekor-server-jlpk9`, `tuf-xsmdp` — each owned by its Ingress.
+2. Our ACM policy `route-rate-limits` (`remediationAction: enforce`, from
+   `charts/platform-hardening/templates/route-annotations-policy.yaml` in
+   oac-apps) adds three annotations to **every** route outside `openshift-*`
+   and `kube-*`:
+   `haproxy.router.openshift.io/rate-limit-connections`,
+   `…concurrent-tcp`, `…rate-tcp`.
+3. `ingress-to-route-controller` forces a generated Route's annotations to
+   equal its Ingress's annotations. The three it did not put there are
+   stripped back off within a second.
+4. Go to 2.
+
+Each write changes the route, so the router rebuilds its config and reloads.
+
+The policy's own comment in the chart says the quiet part out loud:
+*"enforce puts them back if an operator drops them."* Against an operator that
+will also put them back, that is a loop with no end state.
+
+### Evidence
+
+Watching the four routes for 20 seconds returns 16 update events — one per
+route every five seconds. Sampling `tuf-xsmdp` once a second for ten seconds,
+the `resourceVersion` climbs while the annotations are *never* present; only
+`route.openshift.io/termination: edge`, which is the one annotation the
+Ingress carries. Both writers appear in the kube-apiserver audit log on the
+masters, on the same four objects:
+
+```
+patch  system:serviceaccount:openshift-infra:ingress-to-route-controller
+       trusted-artifact-signer/{console-ui-cztk5,fulcio-server-8mlpm,
+                                rekor-server-jlpk9,tuf-xsmdp}
+update system:serviceaccount:open-cluster-management-agent-addon:
+       config-policy-controller-sa          (same four objects)
+```
+
+The policy flips between Compliant and NonCompliant as it is read, because it
+is genuinely both, five seconds apart.
+
+### What it costs
+
+Every reload starts a fresh haproxy and soft-stops the previous one. A
+soft-stopped process stays alive until its last connection closes, and nothing
+sets `hard-stop-after`. On the node holding `<ingress-vip>`
+(`moc-r4pcc06u03-n03`), the generations are piling up:
+
+```
+12:44   9 haproxy processes
+12:56  14 haproxy processes, oldest 13.7 hours
+```
+
+Router pod memory on that node: **253Mi**, against **92Mi** for its peer on the
+node without the VIP. That gap is the backlog of old processes, and it only
+grows. This is the real damage, and it is on a trajectory, not a plateau.
+
+## What this did *not* explain
+
+It is tempting to stop here and declare the user's problem solved. It is not.
+
+The `central` route is **passthrough**, so haproxy carries it as a TCP tunnel
+with `timeout tunnel 1h`, and a tunnel is handed across a reload intact. To
+test that rather than assume it, a single keep-alive connection was held
+through the public route with a request every five seconds:
+
+```
+15 minutes · 178 requests · 1 connection opened · 0 errors · nothing over 1s
+```
+
+That is roughly 180 router reloads survived without so much as a reconnect.
+Twenty single requests were also clean, at 0.12–0.42 s each.
+
+So the reload storm is real, and it is not what cut that session. The
+remaining evidence points off the cluster:
+
+- Central logs an HTTP/2 **GOAWAY received from a client** about **45 times an
+  hour, around the clock, including 03:00–06:00** when nobody was working.
+  Something is losing and remaking its connection all night.
+- It is not a sensor. Both are HEALTHY, and `compliant-dev-workload0`'s sensor
+  log has no reconnect in three hours.
+- `NS_BINDING_ABORTED` on three calls *at once*, including the health poll, is
+  one HTTP/2 session dying mid-flight — which is also exactly what produces
+  the "reachable again" banner and a 10 s timeout on whatever was in flight.
+- The "Server Not Found" screenshot is a **DNS failure on the client**. The
+  route exists, and the name resolves to `<ingress-vip>` from another machine
+  on the VPN, as does any name under `*.apps`.
+
+The honest conclusion is that this looks like one client's path to the
+cluster — VPN or resolver — and not RHACS. The way to settle it is to try the
+same page from a different network and note whether anything else drops at the
+same moment. Until that is done it stays an open question, not a finding.
+
+## The fix
+
+In `charts/platform-hardening/templates/route-annotations-policy.yaml`, the
+`object-templates-raw` loop already skips `openshift-*` and `kube-*`
+namespaces. It also needs to skip routes owned by an Ingress — any route whose
+`.metadata.ownerReferences` contains `kind: Ingress` — because the annotations
+on those are not ours to set.
+
+That alone drops SC-5 coverage for the four TAS routes. To keep it, a
+companion template can put the same annotations on the **Ingress** objects,
+which `ingress-to-route-controller` then copies down to the generated routes
+of its own accord. That half needs checking first: the rhtas-operator owns
+those Ingresses, and if it reconciles their annotations we have simply moved
+the fight one object up.
+
+`route-allowlist-vpn` on `compliant-dev-workload0` is built from the same
+template and carries the same bug. It is quiet today only because that cluster
+has no Ingress-generated routes.
+
+## Why this was worth writing down
+
+Three different things were happening at once and only one of them was
+visible:
+
+- A storage outage the night before, which had already fixed itself and left a
+  banner-shaped memory behind.
+- A policy loop nobody was looking for, because it produces no alert, no
+  degraded operator and no failing pod — only a log line repeating, and a
+  memory figure drifting up on one node.
+- A client-side network fault wearing the costume of a server-side one.
+
+The node swap was the newest change, so it drew the suspicion. It was not
+involved. The thing that found the loop was counting log lines per unit time
+rather than reading them.

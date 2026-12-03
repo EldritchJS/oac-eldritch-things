@@ -163,6 +163,7 @@ The full list, with next steps, is in [HANDOFF.md](HANDOFF.md). In short:
 | [GRAFANA.md](GRAFANA.md) | Grafana under FIPS, 800-171 and HIPAA: per-project dashboards and access control |
 | [GRAFANA-FIPS-IMAGE.md](GRAFANA-FIPS-IMAGE.md) | FIPS Grafana from RHEL's package in a UBI image, and running it without the operator (oac-apps #230), tested on jetty |
 | [STORAGE-ISSUE.md](STORAGE-ISSUE.md) | jetty's FlashBlade outage |
+| [ROUTER-RELOAD-ISSUE.md](ROUTER-RELOAD-ISSUE.md) | compliant-dev-infra: the hub router reloading every 5s, and why it was not RHACS |
 | [PATCHING.md](PATCHING.md) | Patch cadence: draft SSP text |
 | [PRIVILEGED-WORKLOADS.md](PRIVILEGED-WORKLOADS.md) | Exception register for privileged workloads |
 | [tests/README.md](tests/README.md) | Verification suite and hub preflight |
