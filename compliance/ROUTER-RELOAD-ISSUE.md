@@ -4,9 +4,10 @@
 > addresses**, not blanks to fill in. This repo is public; see the top-level
 > README § Conventions.
 
-> **STATUS: diagnosed, not fixed.** The loop is still running on
-> `compliant-dev-infra`. The chart change described under
-> [The fix](#the-fix) has not been written or applied.
+> **STATUS: fix proposed, loop still running.** Tracked as
+> [MOC-issues #853](https://github.com/CCI-MOC/MOC-issues/issues/853). The
+> chart change is [oac-apps #339](https://github.com/CCI-MOC/oac-apps/pull/339),
+> open for review; nothing is applied to `compliant-dev-infra` yet.
 
 ---
 
@@ -176,6 +177,8 @@ same page from a different network and note whether anything else drops at the
 same moment. Until that is done it stays an open question, not a finding.
 
 ## The fix
+
+Proposed as [oac-apps #339](https://github.com/CCI-MOC/oac-apps/pull/339).
 
 In `charts/platform-hardening/templates/route-annotations-policy.yaml`, the
 `object-templates-raw` loop already skips `openshift-*` and `kube-*`
