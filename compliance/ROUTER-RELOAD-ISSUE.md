@@ -254,24 +254,50 @@ cluster. Not RHACS, and not the hub.
 
 ## The fix
 
-Proposed as [oac-apps #339](https://github.com/CCI-MOC/oac-apps/pull/339).
+Two changes to
+`charts/platform-hardening/templates/route-annotations-policy.yaml`.
 
-In `charts/platform-hardening/templates/route-annotations-policy.yaml`, the
-`object-templates-raw` loop already skips `openshift-*` and `kube-*`
-namespaces. It also needs to skip routes owned by an Ingress — any route whose
-`.metadata.ownerReferences` contains `kind: Ingress` — because the annotations
-on those are not ours to set.
+### Stopping the loop — [oac-apps #339](https://github.com/CCI-MOC/oac-apps/pull/339), merged
 
-That alone drops SC-5 coverage for the four TAS routes. To keep it, a
-companion template can put the same annotations on the **Ingress** objects,
-which `ingress-to-route-controller` then copies down to the generated routes
-of its own accord. That half needs checking first: the rhtas-operator owns
-those Ingresses, and if it reconciles their annotations we have simply moved
-the fight one object up.
+The `object-templates-raw` loop already skipped `openshift-*` and `kube-*`
+namespaces. It now also skips routes owned by an Ingress — any route whose
+`.metadata.ownerReferences` contains `kind: Ingress` — because the
+annotations on those are not ours to set.
+
+Merged at 15:01 UTC; Argo CD had it on the hub 25 seconds later, and the
+reloads stopped dead. Numbers in the status block at the top.
+
+### Restoring the coverage — [oac-apps #343](https://github.com/CCI-MOC/oac-apps/pull/343)
+
+Skipping those routes leaves them with no rate limit (SC-5) and no IP
+allowlist (SC-7). The annotations have to go on the **Ingress** instead:
+`ingress-to-route-controller` copies them down, so the route ends up with
+them as the controller's own work rather than as something it will undo on
+its next pass.
+
+The open question was whether the operator owning the Ingress would fight
+back, which would move the loop up one object rather than ending it. That was
+tested on the cluster before the change was written:
+
+| check | result |
+| --- | --- |
+| annotate the `tuf` Ingress | all three annotations on route `tuf-xsmdp` within 20 s |
+| restart `rhtas-operator` to force a full reconcile | annotations still on both objects, checked every 30 s for 3 min |
+| router reloads during that window | 0, so no new fight |
+| haproxy backend for that route | `tcp-request content reject` rules present |
+
+That last row is the one that matters. An annotation sitting on an object
+proves nothing; the reject rules in the backend are the limit actually being
+enforced.
+
+The hand-made annotation was removed afterwards, so the hub carries no drift
+that git does not own, and the coverage stays off until #343 merges.
+
+### Both
 
 `route-allowlist-vpn` on `compliant-dev-workload0` is built from the same
-template and carries the same bug. It is quiet today only because that cluster
-has no Ingress-generated routes.
+template and had the same bug. It was quiet only because that cluster has no
+Ingress-generated route; both changes cover it too.
 
 ## Why this was worth writing down
 
@@ -286,8 +312,13 @@ visible:
 - A client-side network fault wearing the costume of a server-side one.
 
 The node swap was the newest change, so it drew the suspicion. It was not
-involved. The thing that found the loop was counting log lines per unit time
-rather than reading them.
+involved in any of the three.
+
+Two habits did the work. Counting log lines per unit time rather than reading
+them found the loop. Sampling connection lifetimes and lining them up against
+an application log found the client -- and the control case, a second machine
+on the same subnet that dropped nothing in six minutes, is what turned "looks
+like his network" into a finding rather than a guess.
 
 ---
 
@@ -398,3 +429,31 @@ on the same four objects):
 oc adm node-logs <master> --path=kube-apiserver/audit.log |
   grep '"resource":"routes"' | tail -400
 ```
+
+### Which client is dropping connections
+
+This is the one worth keeping. There is no `tcpdump` on RHCOS, so sample the
+VIP node's socket table instead and work out connection lifetimes afterwards.
+Six minutes at two-second resolution is enough to separate a client that
+reconnects constantly from one that does not:
+
+```sh
+oc debug node/<vip-node> --quiet -- chroot /host bash -c '
+  for i in $(seq 1 180); do
+    ss -tnH state established "( sport = :443 )" |
+      awk -v t=$(date -u +%s) "{print t, \$4}"
+    sleep 2
+  done' > conns.txt
+```
+
+Group by peer address: first and last timestamp per `addr:port` gives each
+connection's lifetime, and the count per address gives the churn. Then line
+the connection end times up against Central's GOAWAYs:
+
+```sh
+oc -n stackrox logs <central-pod> -c central --since=25m |
+  awk '/received GOAWAY/{print $2}'
+```
+
+Always sample a second client on the same subnet at the same time. Without
+that control there is no way to tell a bad endpoint from a bad network.
