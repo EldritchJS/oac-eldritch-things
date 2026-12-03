@@ -1027,6 +1027,13 @@ cluster (§7), as andalusia runs on compliant-dev-workload0.
 | AIDE Failed after a roll, a reinstall or a new operator | Expected writes: the machine-config daemon's logs, `/etc/hosts` on a fresh node, LVM Storage's archive files, the GPU Operator's CRI-O drop-in, `policy.json` and `registries.conf` | Re-initialise the affected nodes, one at a time (4.10) |
 | An operator looks monitored but has no metrics: ServiceMonitors present, Services with endpoints, nothing in Prometheus | The namespace carries no `openshift.io/cluster-monitoring` label, so the platform Prometheus will not read it, and the operator's ServiceMonitor uses a bearer token file, which user workload monitoring refuses. The only sign is an `InvalidConfiguration` event | `oc get events -n <ns> --field-selector reason=InvalidConfiguration`. If the chart owns the namespace, label it as `charts/metallb` now does (oac-apps#302). T-27 catches it; MOC-issues #834 |
 | An alerting rule never fires and never errors | A PrometheusRule in a user namespace is evaluated by **Thanos Ruler**, not by `prometheus-user-workload`, and only Thanos Ruler can see platform metrics such as `kube_cronjob_*` through thanos-querier. A rule needing those, placed where the other evaluates it, is a silent no-op. A namespace with no cluster-monitoring label plus `openshift.io/user-monitoring=false` on the rule is read by nobody at all | Check which ruler holds it: `oc exec thanos-ruler-user-workload-0 -n openshift-user-workload-monitoring -c thanos-ruler -- curl -s localhost:10902/api/v1/rules`. T-28 checks every rule is loaded somewhere and healthy |
+| A new worker is **Ready**, but the LVMCluster goes Failed: "the volume group vg0 does not exist (or was not tagged properly with @lvms)" | The worker is not in `vars.yml`'s worker list, so `lvms-disk.sh`'s hostname `case` falls through `*) exit 0` and never claims its LVM disk | Add it (13.1) and re-render `98-worker-lvms-disk`. Nothing about the node looks wrong until you look for `/dev/mapper/lvms` |
+| Volumes stop attaching after a CSI controller restarts: "dial tcp \<fb-mgmt\>:443: connect: no route to host", then "No valid backend found for ArrayID" | A worker is not in `portworx.yaml`'s `nodes:`, so it has no `br-storage` NNCP. The bridge CNI plugin made an empty `br-storage` with no uplink, and the CSI pods' storage-network interface and FlashBlade management route go nowhere. A running controller hid it by serving a cached backend client | Add it (13.1), then `oc -n portworx rollout restart deploy/px-pure-csi-controller` — connectivity alone is not enough, the cached failure has to go. **Test from a storage-network pod, never from the host** (13.6): no node has that route |
+| A freshly installed worker boots back into the live ISO, or loops with the firmware rewriting its boot order | `coreos-installer` creates no UEFI NVRAM entry; the `redhat` entry only appears after the installed system's first successful boot, so Lenovo's LXPM takes over. Second-hand nodes also carry previous owners' EFI entries that shadow `Hard Disk` | One-time UEFI Hard Disk boot override, then delete the stale entries with `efibootmgr -b <n> -B` (13.4) |
+| The machine-config server returns HTTP 500 and zero bytes for a worker ignition | The request had no `Accept` header | `-H 'Accept: application/vnd.coreos.ignition+json; version=3.2.0'` (13.3) |
+| MCO logs `Drain failed` every minute during a roll, for up to an hour | Loki's ingesters have `terminationGracePeriodSeconds: 600`; MCO waits 90 seconds per attempt and retries | Nothing. It is not stuck. The pool only degrades after about an hour |
+| `VirtualMedia.EjectMedia` returns 404 on a Lenovo XCC | That firmware advertises no `Actions` on the virtual media resource at all | PATCH the resource's `Image` and `Inserted` fields directly. A real `redhat` NVRAM entry first in the boot order makes a left-behind ISO harmless |
+| A Redfish log query returns the oldest entries | `$top=N` takes from the start | Use `$skip=N` to reach the tail |
 
 ```
 oc patch machine.cluster.x-k8s.io -n clusters-<cluster> <machine> --subresource=status --type=json \
@@ -1234,7 +1241,220 @@ monitoring allow. Change both in the same commit.
 
 ---
 
-## 13. Still open
+## 13. Day two: replacing a hub worker
+
+*Written from the 2026-12-02 replacement of three PowerEdge FC430s with
+three Lenovo SD530s on `compliant-dev-infra`. The FC430s kept dropping
+out, so the order was: bring the new workers in first, confirm them, and
+only then retire the old ones.*
+
+Day one builds workers from agent install media (4.2), which makes one
+ISO for the whole cluster. Adding a worker to a hub that already exists
+is a different job: there is no new ISO, the new node has to be named in
+three places before it boots, and two of those three fail silently if it
+is not.
+
+### 13.1 The three lists that have to name the node
+
+Do these first, because two of them decide whether the node works at
+all, and both failures look like success.
+
+| Where | What it does | What a missing entry looks like |
+|---|---|---|
+| `hub-images/group_vars/<hub>/vars.yml` (oac-infra) | `hostname`, `ip`, `mac`, `install_drive_serial`, `lvms_drive_wwn`. Renders the `98-worker-lvms-disk` MachineConfig | `lvms-disk.sh` matches on hostname and ends `*) exit 0`, so the node joins **Ready**, never gets `/dev/mapper/lvms`, and the LVMCluster goes **Failed**: "the volume group vg0 does not exist (or was not tagged properly with @lvms)" |
+| `values/<hub>/local-cluster/portworx.yaml` (oac-apps) `nodes:` | Renders the node's `br-storage` NNCP (4.6) | The bridge CNI plugin creates `br-storage` itself, with no port and no address. CSI pods still get a storage-network address and the FlashBlade management route, and reach nothing. **Invisible until a CSI controller restarts**, because a running one serves a cached backend client |
+| `docs/hardware-and-network-configuration.md` (oac-infra) | The record: BMC address, VLANs, purpose | Nothing breaks; the next person guesses |
+
+Two details that cost time:
+
+**Quote the WWN.** Unquoted, `0x500a07512934b9a5` parses as an integer
+and renders back in decimal.
+
+**Read the storage interface name off the node; do not assume it.** It
+is not the same on every machine, or even within a batch. The FC430s
+used the onboard `eno2`; on the SD530s the onboard NICs are down and the
+storage VLAN is on a Mellanox port, `ens5f1np1` on two of them and
+`ens6f1np1` on the third, which sits in a different slot.
+
+```
+KUBECONFIG=$HUB oc get nns <node> -o json | jq -r \
+  '.status.currentState.interfaces[] | select(.type=="ethernet") |
+   "\(.name) \(.state) \([.ipv4.address[]?.ip] | join(","))"'
+```
+
+The storage interface is the one holding an address in the storage
+subnet. There is no NNCP yet, so it got that address from the default
+NetworkManager profile.
+
+### 13.2 Wipe the disks, with a record
+
+Before anything is installed, and whenever hardware is reused (800-171
+3.8.3, BUILD.md Part 2 §5): `wipefs -a` then `blkdiscard -f` on every
+disk, confirm `0 signatures found`, and keep the output.
+
+### 13.3 Install: the UPI path, not `oc adm node-image`
+
+`oc adm node-image create` has no precedent on these clusters and failed
+twice here, ending mid-`oc adm release info` with "error while parsing
+the report: unexpected end of JSON input". Default-deny was ruled out.
+Do not reach for it under time pressure. The proven path is the one that
+added bare-metal workers before that command existed.
+
+Fetch the worker ignition from the machine-config server. **The `Accept`
+header is not optional** — without it the endpoint returns HTTP 500 and
+zero bytes:
+
+```
+curl -k -H 'Accept: application/vnd.coreos.ignition+json; version=3.2.0' \
+  https://<api-vip>:22623/config/worker -o worker.ign
+```
+
+Then inject the hostname. `coreos-installer` has no hostname flag, and
+the storage and cluster DHCP give out addresses but not names. The
+hostname is both the Kubernetes node name and the string
+`lvms-disk.sh` matches on, so without it the node joins under a DHCP
+name and silently misses its LVM disk:
+
+```json
+{"path":"/etc/hostname","mode":420,"overwrite":true,
+ "contents":{"source":"data:,<hostname>%0A"}}
+```
+
+Install to a stable device path:
+
+```
+coreos-installer install --ignition-file worker.ign \
+  /dev/disk/by-id/wwn-0x<install-disk>
+```
+
+**Never `/dev/sdX`.** The names shift between the live environment and
+the installed system, and bay order is not the same on every chassis: on
+one of these nodes the install disk was `/dev/sda` in the live ISO and
+`/dev/sdb` afterwards, and a third node's bays were reversed relative to
+the other two. The same instability will mislead you on a *read*: a disk
+that looks blank may be the other one.
+
+Root LUKS is reprovisioned on first boot from the ignition's
+`storage.luks` with `wipeVolume: true`, so root grows from its installed
+size to the whole disk and becomes `crypto_LUKS`.
+
+### 13.4 The first boot will not boot, and that is expected
+
+`coreos-installer` **creates no UEFI NVRAM entry.** The `redhat` entry
+appears only on the installed system's first successful boot, so until
+then the firmware has nothing to boot. On Lenovo, LXPM (XClarity
+Provisioning Manager) takes over, rewrites the boot order and
+soft-resets, and the node appears to hang or loop.
+
+Boot it once with a one-time UEFI "Hard Disk" override. After that first
+boot the `redhat` entry exists and the node boots on its own.
+
+Second-hand hardware also carries **stale EFI entries from previous
+owners** that sort ahead of `Hard Disk` and shadow it — here, a
+`Red Hat Enterprise Linux` and an `ironic1` entry. Delete them with
+`efibootmgr -b <n> -B` once the node is up.
+
+### 13.5 Approve the CSRs by hand
+
+A UPI worker has no `Machine` object, so `machine-approver` will not
+auto-approve it. Expect two CSRs per node, requestor
+`system:serviceaccount:openshift-machine-config-operator:node-bootstrapper`,
+subject `CN = system:node:<hostname>`. Read them before approving.
+
+### 13.6 Ready is not done: check what is silently absent
+
+A day-two worker can be `Ready` and still be wrong in ways nothing
+reports. Check all five:
+
+```
+# 1. both disks LUKS2 and Tang-bound
+ssh core@<node> sudo cryptsetup luksDump /dev/disk/by-id/wwn-0x<disk> | \
+  grep -E 'Version|cipher|Tokens|clevis'
+# 2. the LVM disk exists and vg0 is there
+ssh core@<node> 'ls -l /dev/mapper/lvms; systemctl is-active lvms-disk; sudo vgs'
+# 3. exactly one default route, via br-ex
+ssh core@<node> ip route show default
+# 4. br-storage has the uplink as a port AND an address
+KUBECONFIG=$HUB oc get nns <node> -o json | jq '.status.currentState.interfaces[] |
+  select(.name=="br-storage" and .type=="linux-bridge") |
+  {ports: [.bridge.port[].name], addrs: [.ipv4.address[]?.ip]}'
+# 5. the FlashBlade management endpoint, from a storage-network pod
+```
+
+Check 4 is the one that is easy to get wrong: an empty `br-storage` is
+`state: up` and looks fine. It needs the physical interface in its port
+list, not only veths.
+
+Check 5 **cannot be done from the host.** The route to the FlashBlade's
+management address lives in the `storage-network`
+NetworkAttachmentDefinition's IPAM, so only pods attached to that NAD
+have it; on every node, host-level `ip route get` sends it out the
+default gateway and `curl` fails. Testing from the host tells you
+nothing. Run a throwaway pod in the `portworx` namespace with
+`k8s.v1.cni.cncf.io/networks: storage-network` — Multus namespace
+isolation refuses a cross-namespace reference, and the `portworx`
+namespace has a pod quota, so copy the NAD into a scratch namespace if
+the quota is full.
+
+### 13.7 Retiring the old workers, in this order
+
+Only after every check in 13.6 passes on every new node.
+
+**1. Move hosted etcd first.** Each hosted cluster keeps one etcd member
+per worker on local `lvms-vg0`, and a local PV is pinned to its node, so
+a member cannot migrate on its own.
+
+**Cordon all the outgoing workers before touching any member**, or a
+recreated member schedules straight back onto one.
+
+Then, one member at a time: delete the PVC with `--wait=false`, then
+delete the pod. HyperShift's `reset-member` init container sees an empty
+data directory, removes the stale member and re-adds this one, which
+resyncs from the surviving two. Confirm `endpoint health --cluster` is
+3/3 and the raft indexes match before the next one. Six members across
+two hosted clusters took 20 to 210 seconds each.
+
+The anti-affinity is `requiredDuringScheduling` on
+`kubernetes.io/hostname`, one member per host per hosted cluster, so
+there must be at least as many schedulable workers as members.
+
+**2. Drain.** Nothing special, but expect `Drain failed` in the MCO log
+every minute if Loki is on the node: its ingesters have
+`terminationGracePeriodSeconds: 600` and MCO waits 90 seconds per
+attempt. That is not a stuck drain. MCO only degrades the pool after
+about an hour.
+
+**3. Power off, *then* delete the node object.** In this order. If you
+delete a `Node` while its kubelet is still running, the kubelet
+re-registers and the node comes back — **uncordoned**, undoing the
+drain. Power off at the BMC, wait for `NotReady`, then
+`oc delete node`.
+
+```
+curl -sk -u root:<pw> -X POST -H 'Content-Type: application/json' \
+  -d '{"ResetType":"GracefulShutdown"}' \
+  https://<bmc>/redfish/v1/Systems/System.Embedded.1/Actions/ComputerSystem.Reset
+```
+
+Confirm `PowerState: Off` before deleting. These took about 40 seconds.
+Read `HostName` from the same endpoint first and check it against the
+node you mean to remove.
+
+**4. Remove the node from the two lists** that 13.1 added it to, one PR
+each. Until that merges the cluster carries NNCPs describing hardware it
+no longer has.
+
+### 13.8 What else moves while this happens
+
+Both API server operators roll once per topology change — a node added,
+a node deleted. `openshift-apiserver` and `openshift-oauth-apiserver`
+use `maxSurge: 0, maxUnavailable: 1` with one replica per master, so
+each new pod waits for its predecessor to finish a slow graceful
+shutdown. `Progressing=True` for two to four minutes per roll, with
+`Available=True` and `Degraded=False` throughout, is the normal shape.
+Three node changes means three rolls.
+
+## 14. Still open
 
 - **TODO:** disk encryption on the hub is done with Tang, but a more
   reliable home for the Tang server, and a DNS name for it so a later

@@ -69,6 +69,7 @@ The cadences marked *[decide]* are drafts in [PATCHING.md](PATCHING.md)
 | Changing the TLS profile | Measure what clients use before changing it | `lib/tls-probe.py`, [PLAYBOOK.md](PLAYBOOK.md) Phase 11 |
 | GPU tests | Leave no GPU claimed: MOC bills claimed GPUs | `cluster-acceptance.sh` checks last; `vms/gpu/cleanup.sh` |
 | Removing a cluster | Wipe its nodes before they are reused anywhere | [BUILD.md](BUILD.md) Part 2 §5 |
+| Replacing or adding a hub worker | Name the node in `vars.yml` and `portworx.yaml` **before** it boots: a missing entry in either one leaves the node Ready and silently broken. Install by the UPI path, approve its CSRs by hand, then check the five things that Ready does not cover. Retire the old worker only afterwards, moving hosted etcd first and powering the machine off before deleting its `Node` | [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md) §13 |
 
 ## 4. The scripts, and which still matter
 
