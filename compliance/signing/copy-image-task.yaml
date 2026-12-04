@@ -1,0 +1,34 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: copy-image
+spec:
+  description: Copies a base image into this cluster's internal registry and reports
+    it as IMAGE_URL and IMAGE_DIGEST, the type hints Tekton Chains signs on.
+  params:
+  - default: docker://registry.redhat.io/ubi9/ubi-micro:latest
+    name: src
+    type: string
+  - default: image-registry.openshift-image-registry.svc:5000/signing-demo/signing-demo
+    name: dest
+    type: string
+  results:
+  - description: The image this task produced
+    name: IMAGE_URL
+    type: string
+  - description: Its digest
+    name: IMAGE_DIGEST
+    type: string
+  steps:
+  - computeResources: {}
+    image: registry.redhat.io/rhel9/skopeo:latest
+    name: copy
+    script: "#!/bin/bash\nset -euo pipefail\nTOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)\n\
+      TAG=$(date -u +%Y%m%d%H%M%S)\nDEST=\"$(params.dest):${TAG}\"\nskopeo copy --remove-signatures\
+      \ --dest-creds \"pipeline:${TOKEN}\" --dest-tls-verify=false \\\n  \"$(params.src)\"\
+      \ \"docker://${DEST}\"\nDIGEST=$(skopeo inspect --tls-verify=false --creds \"\
+      pipeline:${TOKEN}\" \\\n  \"docker://${DEST}\" | sed -n 's/.*\"Digest\": \"\\\
+      (sha256:[a-f0-9]*\\)\".*/\\1/p' | head -1)\nprintf '%s' \"${DEST}\" > \"$(results.IMAGE_URL.path)\"\
+      \nprintf '%s' \"${DIGEST}\" > \"$(results.IMAGE_DIGEST.path)\"\necho \"pushed\
+      \ ${DEST}@${DIGEST}\"\n"
+

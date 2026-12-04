@@ -358,9 +358,41 @@ the day Chains was installed.
 
 **Fix:** add the VPN pool and the cluster's pod network to the allowlist --
 `cidrs: 10.20.0.0/16 10.208.0.0/23 10.132.0.0/14` -- in
-`values/compliant-dev-infra/local-cluster/platform-hardening.yaml`. On the
-fork as `route-allowlist-vpn-pods` `5ca3899`; it needs a PR to oac-apps
-main, since the hub runs `platform-hardening` from main.
+`values/compliant-dev-infra/local-cluster/platform-hardening.yaml`. Merged
+as oac-apps #345 (`4a75e33`) on 2026-12-04 and on all five annotated routes
+on the spoke by 13:43.
+
+### It signs now (2026-12-04)
+
+Re-run after the allowlist landed, same Task, in `signing-demo` on the
+spoke. `signing/README.md` holds the Task and how to repeat it.
+
+    routes from a VPN client   rekor 200   tuf 200   fulcio / 404 (no handler)
+    Rekor treeSize             1 -> 3
+    index 1                    dsse          (SLSA attestation)
+    index 2                    hashedrekord  (signature)
+    certificates               Issuer O = Massachusetts Open Cloud,
+                               CN = the spoke's own Fulcio route
+                               SAN URI:https://kubernetes.io/namespaces/
+                                   openshift-pipelines/serviceaccounts/
+                                   tekton-chains-controller
+                               valid 18:43:26 to 18:53:26 UTC, ten minutes
+
+The controller logged a complete TUF metadata set with the five expected
+targets, then `Signing with fulcio ...`, then an upload per payload. The
+TaskRun also gained `chains.tekton.dev/transparency`, which the 2026-12-03
+run did not have.
+
+**So `transparency` is the annotation to read, not `signed`.** It is written
+only when an entry was really uploaded. Any gate we build should verify a
+signature against Fulcio and Rekor rather than trust either annotation, but
+if something has to read an annotation, read that one.
+
+This also narrows MOC-issues #849. The `cosign verify` failure recorded
+there -- "signature not found in transparency log" -- was observed when the
+log was empty because the signer could not be configured. The verification
+question has to be asked again now that entries exist; the image lives in
+the cluster's internal registry, so the test has to run inside the cluster.
 
 This also explains an earlier note. [GRAFANA-FIPS-IMAGE.md](GRAFANA-FIPS-IMAGE.md)
 recorded on 2026-11-25 that a request to the Grafana route "did not answer
