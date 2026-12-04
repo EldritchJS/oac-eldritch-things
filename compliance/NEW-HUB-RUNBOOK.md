@@ -792,7 +792,8 @@ record, not just the sanitization, and the record is the part that gets
 forgotten: compliant-dev-infra's own six nodes have none, because the
 wipe was described as a precondition rather than a step with an output
 (the two SD665s that became workload0's workers do, in
-`~/work/drafts/sd665-wipe/`). Note that `blkdiscard` is roughly SP 800-88
+`~/work/drafts/sd665-wipe/`, and MOC-R4PCC06U11-N01 does, in
+`~/work/drafts/sd530-wipe/`). Note that `blkdiscard` is roughly SP 800-88
 *Clear*; a drive's own sanitize or crypto-erase is *Purge*, which a
 cluster holding CUI may need instead. **TODO:** confirm which level
 applies with the authorizing official.
@@ -810,6 +811,32 @@ for a in $(oc -n hardware-inventory get agents -o name); do
   esac
 done
 ```
+
+**Product name stops being a safe selector the moment the InfraEnv holds
+two clusters' machines of the same model**, which it now does. When
+MOC-R4PCC06U11-N01 was added to `compliant-dev-workload0` on 2026-12-04,
+the hub's own three SD530 workers still had Agent records in this same
+InfraEnv, `disconnected-unbound` and matching `*SD530*`. The loop above
+would have approved all four and labelled them for workload0, which is
+enough for a NodePool to bind a live hub worker and reinstall it.
+
+Read the list first and patch the one Agent by name:
+
+```
+oc -n hardware-inventory get agents -o custom-columns=\
+NAME:.metadata.name,HOST:.status.inventory.hostname,\
+PRODUCT:.status.inventory.systemVendor.productName,\
+APPROVED:.spec.approved,CLUSTER:.metadata.labels.massopen\.cloud/cluster
+oc -n hardware-inventory patch agent <name> --type merge -p '{"spec":{"approved":true}}'
+oc -n hardware-inventory label agent <name> --overwrite \
+  massopen.cloud/cluster=<cluster> openstack/resource-class=<class>
+```
+
+The Agent's `hostname` is its discovery NIC's MAC with dashes, so it
+identifies the machine without trusting the model: check it against the
+NIC MACs the BMC reports (`/redfish/v1/Systems/1/EthernetInterfaces/NIC3`
+and `NIC4` on these SD530s, which are the Mellanox ports; NIC1 and NIC2
+are the onboard ones and are down).
 
 ### 6.3 The cluster
 
