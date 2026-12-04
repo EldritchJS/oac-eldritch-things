@@ -839,6 +839,52 @@ NIC MACs the BMC reports (`/redfish/v1/Systems/1/EthernetInterfaces/NIC3`
 and `NIC4` on these SD530s, which are the Mellanox ports; NIC1 and NIC2
 are the onboard ones and are down).
 
+**The Redfish calls that work on these XCCs.** The firmware (TEI3C4M
+5.00, 2021) has no `VirtualMedia.InsertMedia`, only the Oem
+`LenovoRemoteMapService`, which wants NFS or CIFS. So the ISO goes in
+through the web console at `https://<bmc>` as above, and only the boot
+and the reset are Redfish. Check the mount is visible first: the applet's
+media shows as `Remote1` with `Inserted: true` and `ConnectedVia:
+Applet`, while `EXT1`-`EXT4` stay `NotConnected`.
+
+```
+BMC=<bmc addr>; U=root
+curl -sk -u "$U:$PW" https://$BMC/redfish/v1/Managers/1/VirtualMedia/Remote1 \
+  | jq '{Inserted, ConnectedVia}'                      # true / Applet
+curl -sk -u "$U:$PW" -X PATCH https://$BMC/redfish/v1/Systems/1 \
+  -H 'Content-Type: application/json' -H 'If-Match: *' \
+  --data '{"Boot":{"BootSourceOverrideEnabled":"Once","BootSourceOverrideTarget":"Cd"}}'
+curl -sk -u "$U:$PW" -X POST \
+  https://$BMC/redfish/v1/Systems/1/Actions/ComputerSystem.Reset \
+  -H 'Content-Type: application/json' --data '{"ResetType":"ForceRestart"}'
+```
+
+`Once`/`Cd` is enough; `UefiTarget` is not needed and
+`UefiTargetBootSourceOverride@Redfish.AllowableValues` is null on this
+firmware, so there is nothing to aim it at. The PATCH returns 200 and the
+reset 204. **Keep the console tab open until the Agent registers**: the
+mount belongs to the applet and goes when the tab does.
+
+**Two M.2 bays, one disk.** Redfish reports both bays populated and
+healthy on every SD530 checked (480 GB Micron MTFDDAV480TDS, two
+serials), but the Agent's inventory on MOC-R4PCC06U11-N01 listed exactly
+one disk, `sda` at 447 GiB, plus the virtual CD. The second bay was
+present to the BMC and invisible to the OS.
+
+That matters twice. It is most of the answer to MOC-issues #857, where
+one disk rather than a RAID1 across the two was recorded as a choice: the
+mirror may not have been on offer. And if a machine *does* enumerate
+both, the assisted installer picks one itself, which is not stable across
+reinstalls. Check, and pin it when there are two:
+
+```
+oc -n hardware-inventory get agent <name> -o json | jq -r \
+  '.status.inventory.disks[] | "\(.name) \(.sizeBytes/1073741824|floor)GiB eligible=\(.installationEligibility.eligible) \(.id)"'
+# two eligible disks: pin the one you mean, by its by-path id
+oc -n hardware-inventory patch agent <name> --type merge \
+  -p '{"spec":{"installationDiskID":"/dev/disk/by-path/pci-0000:03:00.0-ata-1.0"}}'
+```
+
 ### 6.3 The cluster
 
 Merge the `hosted-clusters` entry. The ApplicationSet creates the
@@ -861,6 +907,56 @@ umask 077; W0=$(mktemp)
 oc -n clusters extract secret/<cluster>-admin-kubeconfig --keys=kubeconfig --to=- > $W0
 KUBECONFIG=$W0 oc get nodes
 ```
+
+**Check the new worker before moving on.** Four things, and three of
+them are silent when wrong. Measured on MOC-R4PCC06U11-N01 after it
+joined, 2026-12-04:
+
+```
+oc debug node/<node> -q --image=registry.access.redhat.com/ubi9/ubi-minimal \
+  -- chroot /host /bin/bash -c '
+ip -4 route show default
+ip -br -4 addr show | grep -E "br-ex|br-storage"
+ls /sys/class/net/br-storage/brif/
+grep -c nameserver /etc/resolv.conf
+for d in $(lsblk -pnlo NAME,FSTYPE | awk "\$2==\"crypto_LUKS\"{print \$1}"); do
+  clevis luks list -d $d; done
+cat /proc/sys/crypto/fips_enabled'
+```
+
+- **Exactly one default route, via `br-ex`.** Two means the storage port
+  took one from DHCP and the `never-default` drop-in is not applying
+  (6.1.2). This is the one that bites after a reboot rather than at
+  install.
+- **`br-storage` exists with the uplink as a port.** `brif/` should list
+  the storage NIC and a veth. A bridge with no port is the portworx list
+  failure in 13.1, which reaches nothing and reports nothing.
+- **One nameserver.** The storage port must add none.
+- **LUKS2 over Tang on root, and `fips_enabled` 1.**
+
+**The storage address changes when the NIC joins the bridge.** It held
+10.9.12.27/24 from the discovery-time DHCP profile and came back as
+10.9.12.28/24 on `br-storage`, because the bridge is a new DHCP client.
+Expected, and harmless as long as it stays outside the whereabouts pool
+the chart hands to Portworx and object-storage-proxy (.131-.250 on this
+realm). Do not record the pre-bridge address anywhere as the node's
+storage address.
+
+**If a test Application is managing any of this, delete it before the
+real one appears.** The gateway on compliant-dev-workload0 was deployed
+by a hand-made Argo app pointed at a PR branch, with `prune` and
+`selfHeal` on. Merging the PR adds the cluster label the ApplicationSet
+selects on, so a second app starts managing the same objects and the two
+fight. Delete the test app first, and orphan its resources so there is no
+gap:
+
+```
+oc -n openshift-gitops delete applications.argoproj.io <test-app> --cascade=orphan
+```
+
+Use the full `applications.argoproj.io`. Plain `oc delete application`
+resolves to `applications.app.k8s.io` and answers `NotFound`, which reads
+like the app is already gone.
 
 ### 6.4 OIDC keys, SSO, certificates
 
