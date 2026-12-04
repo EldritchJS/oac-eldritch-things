@@ -881,10 +881,28 @@ curl -sk -u root:$PW https://$BMC/redfish/v1/Systems/1/Storage/M.2_Slot7/Volumes
 # RAID1, 480 GB, 2 drives, Enabled/OK
 ```
 
-**So the root disk is already mirrored in hardware, and LUKS sits on top
-of the mirror.** Check it rather than assuming: a volume reporting one
-drive, or `Degraded`, means a failed M.2 and a root disk with no
-redundancy left, which nothing in OpenShift will tell you.
+**But it is not on everywhere, and the difference was never written
+down.** Measured across all five SD530s in use, 2026-12-04:
+
+```
+MOC-R4PCC06U03-N02  hub worker        0 volumes   RAID disabled
+MOC-R4PCC06U03-N03  hub worker        0 volumes   RAID disabled
+MOC-R4PCC06U03-N04  hub worker        0 volumes   RAID disabled
+MOC-R4PCC06U11-N01  workload0 worker  RAID1 480GB, 2 drives, OK
+MOC-R4PCC06U13-N01  workload0 worker  RAID1 480GB, 2 drives, OK
+```
+
+The hub's three had their RAID deliberately disabled during that build.
+The two workload0 workers did not, and U11-N01 installed, took LUKS over
+Tang and came up Ready with the mirrored volume underneath, so the
+mirror is not an obstacle on this path. **TODO:** record why it had to be
+off for the hub workers, and decide which way the fleet should be. Until
+then, check rather than assume, and do not copy either setting as
+intended.
+
+Where the volume exists, LUKS sits on top of the mirror. A volume
+reporting one drive, or `Degraded`, is a failed M.2 and a root disk with
+no redundancy left, which nothing in OpenShift will tell you.
 
 MOC-issues #857 is about the *additional* drive slots, which this
 controller cannot RAID -- not the boot pair. Do not read a single `sda`
