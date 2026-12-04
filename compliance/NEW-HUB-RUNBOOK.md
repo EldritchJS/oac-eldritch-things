@@ -798,8 +798,9 @@ wipe was described as a precondition rather than a step with an output
 cluster holding CUI may need instead. **TODO:** confirm which level
 applies with the authorizing official.
 
-Approve and label them, picked by product name so no other node is
-caught:
+Approve and label them. This is how it was done the first time, picking
+by product name, and it is kept here only because the warning below is
+about it -- do not run it:
 
 ```
 oc -n hardware-inventory get agents
