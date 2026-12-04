@@ -276,7 +276,7 @@ Running and proven, except from a pipeline. One blocker left, below.
 | `Securesign` Ready on the spoke | **done**; Fulcio, Rekor, Trillian, CTlog and TUF all Running, the three volumes Bound on `pure-fb-nfsv4` |
 | `compliant-dev-workload0-pipelines` app | **done**; `openshift-pipelines-operator-rh.v1.24.4` installed, `TektonChain` v0.29.9 Ready, `chains-config` carries this cluster's Fulcio, Rekor and TUF URLs and its SA issuer |
 | `cosign` sign and verify against the new Fulcio and Rekor | **done**, as a blob -- see below |
-| A pipeline whose image Chains signs | **blocked** on the route allowlist, below |
+| A pipeline whose image Chains signs | **blocked** on the route allowlist, below; the pipeline itself runs and pushes |
 | Delete `hub-rhtas-test` and `hub-pipelines-test` | **not planned.** Ben wants hub *and* spoke; the hub instance stays |
 
 Nothing is broken by stopping here: the hub instance is untouched and still
@@ -323,6 +323,38 @@ why the hub instance never hit this.
 
 haproxy rejects after the TLS handshake and sends nothing, so the symptom is
 an empty reply or an EOF and it reads as a broken backend.
+
+### Chains says `signed: true` when it has signed nothing (2026-12-03)
+
+Found while confirming the above. A TaskRun in `signing-demo` on the spoke
+copied `ubi9/ubi-micro` into the cluster's internal registry and reported
+`IMAGE_URL` and `IMAGE_DIGEST`. Chains picked it up and the TaskRun came
+back annotated:
+
+    chains.tekton.dev/signed = true
+
+Nothing was signed. The controller's log for that reconcile:
+
+    warn  error configuring x509 signer: initialize tuf: Get "https://tuf-...": EOF
+    info  Created payload of type in-toto for ... TaskRun signing-demo/signing-demo-ln7b5
+    warn  No signer x509 configured for tekton
+    info  Created payload of type simplesigning for ... TaskRun signing-demo/signing-demo-ln7b5
+    warn  No signer x509 configured for oci
+
+Rekor's `treeSize` stayed at **1**, the blob signed by hand earlier, so no
+signature was made and none was logged. The signer could not be configured
+because TUF is behind the blocked route; Chains built the payloads, had
+nothing to sign them with, and marked the TaskRun done.
+
+**The annotation is not evidence.** A pipeline that reports `signed: true`
+proves only that Chains looked at it. Whatever gate we build -- Enterprise
+Contract, an admission policy -- has to verify a signature against Fulcio
+and Rekor, not read this annotation. Worth saying in the SSP: "builds are
+signed" is a claim about verification, not about Chains being installed.
+
+It also means the allowlist would have hidden itself. Had anyone taken the
+annotation as proof, the spoke would have looked like it was signing from
+the day Chains was installed.
 
 **Fix:** add the VPN pool and the cluster's pod network to the allowlist --
 `cidrs: 10.20.0.0/16 10.208.0.0/23 10.132.0.0/14` -- in
