@@ -892,13 +892,32 @@ MOC-R4PCC06U11-N01  workload0 worker  RAID1 480GB, 2 drives, OK
 MOC-R4PCC06U13-N01  workload0 worker  RAID1 480GB, 2 drives, OK
 ```
 
-The hub's three had their RAID deliberately disabled during that build.
-The two workload0 workers did not, and U11-N01 installed, took LUKS over
-Tang and came up Ready with the mirrored volume underneath, so the
-mirror is not an obstacle on this path. **TODO:** record why it had to be
-off for the hub workers, and decide which way the fleet should be. Until
-then, check rather than assume, and do not copy either setting as
-intended.
+**Both settings are deliberate, and which one you want depends on the
+cluster's job.** A hub worker runs LVM Storage, and each hosted cluster's
+etcd is a volume in its group (4.13, 13.1). That needs a whole second
+disk, so the mirror has to come apart to expose both M.2s:
+
+```
+# on a hub worker
+lsblk -d -o NAME,SIZE,MODEL,SERIAL
+# sda 447.1G MTFDDAV480TDS 2934B9A5   <- lvms_drive_wwn
+# sdb 447.1G MTFDDAV480TDS 2934BD73   <- install_drive_serial
+vgs    # vg0  1 PV  447.11g
+```
+
+The two serials are the `install_drive_serial` and `lvms_drive_wwn` pair
+in `hub-images/group_vars/<hub>/vars.yml`. With RAID1 on there is one
+device and no second disk to give the volume group, and the LVMCluster
+goes Failed with "the volume group vg0 does not exist".
+
+A hosted-cluster worker hosts no control planes and has no `lvmcluster`
+values, so it needs no second disk. **Leave its RAID1 on**: the root disk
+is then mirrored for free, and U11-N01 proves the path works, having
+installed, taken LUKS over Tang and come up Ready with the volume
+underneath.
+
+So: RAID off on hub workers, RAID on everywhere else. Check which you
+have before installing, because nothing downstream will tell you.
 
 Where the volume exists, LUKS sits on top of the mirror. A volume
 reporting one drive, or `Degraded`, is a failed M.2 and a root disk with
