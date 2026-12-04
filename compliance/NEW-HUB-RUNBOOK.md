@@ -865,17 +865,34 @@ firmware, so there is nothing to aim it at. The PATCH returns 200 and the
 reset 204. **Keep the console tab open until the Agent registers**: the
 mount belongs to the applet and goes when the tab does.
 
-**Two M.2 bays, one disk.** Redfish reports both bays populated and
-healthy on every SD530 checked (480 GB Micron MTFDDAV480TDS, two
-serials), but the Agent's inventory on MOC-R4PCC06U11-N01 listed exactly
-one disk, `sda` at 447 GiB, plus the virtual CD. The second bay was
-present to the BMC and invisible to the OS.
+**Two M.2 bays, one disk, and that is the mirror.** Redfish reports both
+bays populated and healthy on every SD530 checked (480 GB Micron
+MTFDDAV480TDS, two serials), while the Agent's inventory lists exactly
+one disk, `sda` at 447 GiB, plus the virtual CD. That is not a missing
+disk. The controller is a **ThinkSystem M.2 with Mirroring Enablement
+Kit** and it presents a single RAID1 volume:
 
-That matters twice. It is most of the answer to MOC-issues #857, where
-one disk rather than a RAID1 across the two was recorded as a choice: the
-mirror may not have been on offer. And if a machine *does* enumerate
-both, the assisted installer picks one itself, which is not stable across
-reinstalls. Check, and pin it when there are two:
+```
+curl -sk -u root:$PW https://$BMC/redfish/v1/Systems/1/Storage/M.2_Slot7 \
+  | jq '.StorageControllers[] | {Name, SupportedRAIDTypes}'
+# "ThinkSystem M.2 with Mirroring Enablement Kit", ["RAID1"]
+curl -sk -u root:$PW https://$BMC/redfish/v1/Systems/1/Storage/M.2_Slot7/Volumes/0 \
+  | jq '{RAIDType, CapacityBytes, drives: (.Links.Drives|length), Status}'
+# RAID1, 480 GB, 2 drives, Enabled/OK
+```
+
+**So the root disk is already mirrored in hardware, and LUKS sits on top
+of the mirror.** Check it rather than assuming: a volume reporting one
+drive, or `Degraded`, means a failed M.2 and a root disk with no
+redundancy left, which nothing in OpenShift will tell you.
+
+MOC-issues #857 is about the *additional* drive slots, which this
+controller cannot RAID -- not the boot pair. Do not read a single `sda`
+as the absence of a mirror.
+
+If a machine ever does enumerate two eligible disks, the assisted
+installer picks one itself and the choice is not stable across
+reinstalls. Check, and pin it:
 
 ```
 oc -n hardware-inventory get agent <name> -o json | jq -r \
