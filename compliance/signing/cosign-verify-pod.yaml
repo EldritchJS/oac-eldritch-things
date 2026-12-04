@@ -1,0 +1,50 @@
+# cosign verify, inside the cluster, against the cluster's own sigstore.
+#
+# Two things make this work and are easy to get wrong:
+#
+#   SSL_CERT_FILE   the TUF and Rekor routes are served by the ingress
+#                   wildcard cert, which nothing in the pod trusts by
+#                   default. Copy it in:
+#                     oc get cm -n openshift-config-managed \
+#                       default-ingress-cert -o jsonpath='{.data.ca-bundle\.crt}' \
+#                       > ca-bundle.crt
+#                     oc create cm ingress-ca --from-file=ca-bundle.crt
+#
+#   --registry-*    the internal registry wants credentials and serves a
+#                   service-signed cert. The pod's own service account token
+#                   is the password, and service-ca.crt is in its token
+#                   mount. --k8s-keychain does not supply these: it returned
+#                   UNAUTHORIZED.
+#
+# The script is compliance/signing/cosign-verify.sh:
+#   oc create cm verify-script --from-file=run.sh=cosign-verify.sh
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cosign-verify
+spec:
+  serviceAccountName: pipeline
+  restartPolicy: Never
+  volumes:
+    - name: ingress-ca
+      configMap: {name: ingress-ca}
+    - name: script
+      configMap: {name: verify-script}
+  containers:
+    - name: c
+      # RHTAS 1.5.1's cosign. v3.0.4, Red Hat Go build, and it announces
+      # "FIPS 140-3 mode enabled" on startup. ":latest" does not exist.
+      image: registry.redhat.io/rhtas/cosign-rhel9:1.5.1
+      env:
+        - {name: HOME, value: /tmp}
+        - {name: SSL_CERT_FILE, value: /etc/ingress-ca/ca-bundle.crt}
+        - {name: TUF, value: "https://tuf-trusted-artifact-signer.apps.<cluster domain>"}
+        - {name: REKOR, value: "https://rekor-server-trusted-artifact-signer.apps.<cluster domain>"}
+        - {name: IMG, value: "image-registry.openshift-image-registry.svc:5000/<ns>/<repo>@sha256:<digest>"}
+        - {name: IDENTITY, value: "https://kubernetes.io/namespaces/openshift-pipelines/serviceaccounts/tekton-chains-controller"}
+        # oc get authentication cluster -o jsonpath='{.spec.serviceAccountIssuer}'
+        - {name: ISSUER, value: "https://oac-clusters-oidc.s3.us-east-1.amazonaws.com/<cluster>"}
+      volumeMounts:
+        - {name: ingress-ca, mountPath: /etc/ingress-ca, readOnly: true}
+        - {name: script, mountPath: /script, readOnly: true}
+      command: ["sh","/script/run.sh"]

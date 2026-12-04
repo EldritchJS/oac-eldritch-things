@@ -388,11 +388,36 @@ only when an entry was really uploaded. Any gate we build should verify a
 signature against Fulcio and Rekor rather than trust either annotation, but
 if something has to read an annotation, read that one.
 
-This also narrows MOC-issues #849. The `cosign verify` failure recorded
-there -- "signature not found in transparency log" -- was observed when the
-log was empty because the signer could not be configured. The verification
-question has to be asked again now that entries exist; the image lives in
-the cluster's internal registry, so the test has to run inside the cluster.
+### And it verifies, if the client is told where the log is (2026-12-04)
+
+Asked straight after, from a pod on the cluster, since the image sits in
+the internal registry. `signing/cosign-verify-pod.yaml` and
+`signing/cosign-verify.sh`, with RHTAS 1.5.1's cosign (v3.0.4, which
+announces FIPS 140-3 mode on startup).
+
+    cosign verify --rekor-url <this cluster's Rekor>    PASS
+    cosign verify, no --rekor-url                        FAIL, "signature not
+                                                         found in transparency log"
+    cosign verify --insecure-ignore-tlog                 PASS
+    cosign verify-attestation --type slsaprovenance      PASS without --rekor-url
+
+The signature and the Fulcio certificate are sound either way and the entry
+is in the log, so **MOC-issues #849's failure was the client looking in the
+wrong log**, first because ours was empty, and then because an image
+signature check does not pick up our Rekor from `cosign initialize` alone.
+The attestation does.
+
+That is the sharp end for enforcement: anything that checks image
+signatures has to be configured with this cluster's Rekor URL, or it
+rejects good images with an error that reads like a forgery. And a pass
+only means *somebody* signed -- `--certificate-identity` and
+`--certificate-oidc-issuer` are what make it mean Chains on this cluster.
+Both are in the pass output as `Certificate subject` and
+`Certificate issuer URL`.
+
+What is still open in #849: what does the enforcing (Enterprise Contract,
+an admission policy), where it gets the Rekor URL and identity, and what
+happens to a workload that fails. Nothing enforces anything today.
 
 This also explains an earlier note. [GRAFANA-FIPS-IMAGE.md](GRAFANA-FIPS-IMAGE.md)
 recorded on 2026-11-25 that a request to the Grafana route "did not answer

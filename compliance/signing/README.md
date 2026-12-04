@@ -58,3 +58,46 @@ route allowlist:
 
 Signing happens. Whether anything *refuses* an unsigned image is a separate
 question, tracked as MOC-issues #849.
+
+## Verifying, which is a separate question (2026-12-04)
+
+MOC-issues #849 recorded `cosign verify` failing with "signature not found
+in transparency log". That was measured when the log was empty, so it had
+to be asked again. Verification runs inside the cluster, because the image
+is in the internal registry: `cosign-verify-pod.yaml` and
+`cosign-verify.sh`.
+
+Against a freshly signed image on compliant-dev-workload0:
+
+    cosign verify --rekor-url <this cluster's Rekor>     PASS
+    cosign verify (no --rekor-url)                       FAIL
+      "no matching signatures: signature not found in transparency log"
+    cosign verify --insecure-ignore-tlog                 PASS
+    cosign verify-attestation --type slsaprovenance      PASS, no --rekor-url needed
+
+So the signature and the certificate are sound either way, and the entry is
+in the log. **The client has to be pointed at this cluster's Rekor for the
+image signature**; `cosign initialize` against our TUF mirror is not enough
+on its own. The attestation verifies without it. That difference is the
+thing to carry into whatever enforces: a policy that checks signatures
+needs the Rekor URL configured, or it will fail closed on good images for a
+reason that reads like a bad signature.
+
+What a pass prints, and what each line is worth:
+
+    - The cosign claims were validated
+    - Existence of the claims in the transparency log was verified offline
+    - The code-signing certificate was verified using trusted CA certificates
+    Certificate subject: https://kubernetes.io/namespaces/openshift-pipelines/
+                         serviceaccounts/tekton-chains-controller
+    Certificate issuer URL: https://oac-clusters-oidc.s3.us-east-1.amazonaws.com/
+                            compliant-dev-workload0
+
+The subject line is the one that matters. A signature from some other
+workload would verify as cleanly; `--certificate-identity` and
+`--certificate-oidc-issuer` are what make it mean "Chains on this cluster
+signed this".
+
+The decoded SLSA provenance names the TaskRun that built the image, the
+skopeo image it ran, and the source it copied, with `buildType
+tekton.dev/v1/TaskRun` and `builder.id https://tekton.dev/chains/v2`.

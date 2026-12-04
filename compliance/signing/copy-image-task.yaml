@@ -6,7 +6,7 @@ spec:
   description: Copies a base image into this cluster's internal registry and reports
     it as IMAGE_URL and IMAGE_DIGEST, the type hints Tekton Chains signs on.
   params:
-  - default: docker://registry.redhat.io/ubi9/ubi-micro:latest
+  - default: docker://registry.access.redhat.com/ubi9/ubi-micro:latest
     name: src
     type: string
   - default: image-registry.openshift-image-registry.svc:5000/signing-demo/signing-demo
@@ -21,7 +21,7 @@ spec:
     type: string
   steps:
   - computeResources: {}
-    image: registry.redhat.io/rhel9/skopeo:latest
+    image: registry.redhat.io/rhel9/skopeo:latest  # pulled by kubelet, which has the global pull secret
     name: copy
     script: "#!/bin/bash\nset -euo pipefail\nTOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)\n\
       TAG=$(date -u +%Y%m%d%H%M%S)\nDEST=\"$(params.dest):${TAG}\"\nskopeo copy --remove-signatures\
