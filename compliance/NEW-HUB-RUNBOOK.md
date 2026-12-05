@@ -979,14 +979,47 @@ cat /proc/sys/crypto/fips_enabled'
 ```
 
 - **Exactly one default route, via `br-ex`.** Two means the storage port
-  took one from DHCP and the `never-default` drop-in is not applying
-  (6.1.2). This is the one that bites after a reboot rather than at
-  install.
+  took one from DHCP and the guard is not applying (6.1.2). This is the
+  one that bites after a reboot rather than at install.
+
+  **What actually holds this is the NNCP, not the MachineConfig.** Verified
+  on both of workload0's general workers, 2026-12-04. The NNCP sets
+  `auto-gateway: false` and `auto-dns: false` on `br-storage`, and nmstate
+  writes those out as `never-default=true` and `ignore-auto-dns=true` in
+  `br-storage.nmconnection`. That is the whole of the protection. The
+  `80-storage-never-default` MachineConfig ships an `.nmconnection` for each
+  candidate storage port, but once nmstate enslaves the port to the bridge
+  it **rewrites that port's file** down to `controller=br-storage` +
+  `[bridge-port]` with no ipv4 section at all, so the shipped guard for the
+  port in use is gone from disk. Only the file for the port the node did not
+  use still carries it:
+
+  ```
+  # grep -l never-default /etc/NetworkManager/system-connections/*.nmconnection
+  br-storage.nmconnection      <- nmstate, from the NNCP: this is the live one
+  ens6f1np1.nmconnection       <- MachineConfig, dormant (unused port)
+  # ens5f1np1 is the port in use, and its file has no ipv4 section
+  ```
+
+  So an NNCP written without `auto-gateway: false` gets two default routes
+  and the MachineConfig does **not** save it. Read the bridge's settings,
+  never the port's, when checking this:
+  `nmcli -g ipv4.never-default,ipv4.ignore-auto-dns connection show br-storage`.
+  Both must be `yes`. Grep the files only with `sudo` — they are mode 600,
+  and a plain grep finds nothing and looks like an absent guard.
 - **`br-storage` exists with the uplink as a port.** `brif/` should list
   the storage NIC and a veth. A bridge with no port is the portworx list
   failure in 13.1, which reaches nothing and reports nothing.
 - **One nameserver.** The storage port must add none.
 - **LUKS2 over Tang on root, and `fips_enabled` 1.**
+
+**Both of the node's addresses change, and for different reasons.** The
+machine-network address changes between discovery and the installed node:
+MOC-R4PCC06U13-N01 was reachable at 10.20.20.156 while running the live
+ISO and came back at 10.20.20.162 on `br-ex`. Take the post-install
+address from `oc get node <name> -o jsonpath='{.status.addresses}'`, not
+from the agent inventory or your shell history, or the first post-join ssh
+fails with "Network is unreachable" and reads like a VPN or node fault.
 
 **The storage address changes when the NIC joins the bridge.** It held
 10.9.12.27/24 from the discovery-time DHCP profile and came back as
