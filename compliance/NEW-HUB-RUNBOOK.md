@@ -1209,6 +1209,63 @@ cluster (§7), as andalusia runs on compliant-dev-workload0.
 
 ## 9. Known failures, and what to do
 
+### 9.0 Before blaming compliance
+
+These clusters have a lot switched on, so almost any anomaly has a ready
+compliance explanation. That explanation is the one nobody questions, because
+it fits the symptom and agrees with what we already suspect the boundary
+costs. It is also the one that has been wrong most often.
+
+**The rule: an anomaly that *could* be compliance-caused needs a measurement
+from outside the boundary before the attribution is written down.** An anomaly
+alone is ordinary debugging. The conjunction is what triggers this.
+
+The controls that get blamed: FIPS mode, the RHCOS audit rules, LUKS2 with
+Tang, AIDE and file integrity, default-deny NetworkPolicies, the platform
+hardening, mTLS between components, `podPidsLimit`, the egress proxy, NFS and
+portworx TLS.
+
+The non-compliant clusters are the oac-dev ones (kubeconfigs in 2.1). When the
+thing in question has no counterpart there, the baseline still usually
+survives one step down, in this order:
+
+1. **Baseline the environment, not the component.** Most of the compliance
+   machinery is not itself FIPS-gated: the Compliance Operator, COO and the
+   file-integrity operator are ordinary operators that install anywhere. Put
+   it on a non-compliant cluster. That separates "this component is buggy"
+   from "this component is buggy in FIPS mode on a hardened node", which is
+   the actual question. Genuinely un-baselineable things are a short list:
+   the Tang disk binding, FIPS mode itself, the hardened MachineConfigs.
+2. **Toggle the one control suspected**, not the whole boundary — the audit
+   rules unloaded, the policy deleted.
+3. **Compare across our own compliant clusters**, hub against workload0
+   against andalusia. This cannot tell you whether compliance is the cause,
+   but it cheaply isolates whether it is *this* cluster, which is often what
+   you actually wanted to know.
+
+If none is possible, write that down and name what it leaves unproven: "no
+baseline available, this exists only inside the boundary, so the attribution
+to FIPS is unverified." An unverified attribution that says so is fine. A
+confident one that was never tested is what this section exists to prevent.
+
+**Two worked examples.**
+
+MOC-issues #845, the ACS console reporting its database unavailable. A
+database that stops answering, on a FIPS cluster, on NFS, with Postgres: there
+were two ready compliance explanations and a week went into the storage one.
+Neither was right. `central-db`'s readiness probe was queueing behind a burst
+of ~900 connections a minute that Central opens to its own database, at :50
+to :55 of every minute. What identified it was not a baseline but the
+periodicity — compliance controls do not arrive on a schedule. Worth keeping
+for that: *when a symptom has a clock, stop looking at infrastructure.*
+
+MOC-issues #745, the cost of the audit rules, is the pattern done right. It
+measured syscall cost with the 224 rules loaded and without: `getppid` 0.94 ->
+2.8 us. The comparison is the finding rather than a promise, and it took one
+afternoon.
+
+### 9.1 The table
+
 | Symptom | Cause | Fix |
 |---|---|---|
 | A node sits at "Please enter passphrase for disk root", the console repeating "clevis-luks-askpass: Error communicating with server" | The storage network's DHCP gave a default route that won in early boot; Tang is reachable only from the cluster network | Remove the gateway from that VLAN's DHCP (2.8). If it recurs, check `ip route` on a running node shows one default route, via `br-ex`, then power-cycle the stuck node |
