@@ -158,10 +158,12 @@ Section 0 lists what the new name changes in each repo.
   installed unencrypted without saying so; make the exception explicit.
 - **Network:** nist-dev-infra was on `10.20.18.0/23`. tzumainn believes
   the R440s are on that VLAN; confirm with whoever cabled them.
-- **Core count:** if the control-plane R440s have much more than about 40
-  threads, boot them with `nr_cpus=40`
-  ([nist-dev-infra/nr-cpus-machineconfig.yaml](nist-dev-infra/nr-cpus-machineconfig.yaml)),
-  as BUILD.md Part 1 step 1 explains.
+- **Core count: nothing to do.** An earlier version of this plan said to boot
+  the control-plane R440s with `nr_cpus=40` if they had much more than about 40
+  threads. Dropped: the cause of the failure behind that advice was never
+  established, and the hardware it was seen on is being retired (MOC-issues
+  #870, #851). The R440s have 48 CPUs, run uncapped on compliant-dev-infra and
+  are steady. BUILD.md step 5 has the detail.
 - **The runbook:** [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md),
   drafted from nist-dev-infra's for oac-prod-infra's layout, with etcd encryption from
   install. nist-dev-infra's documents stay as the record of the first

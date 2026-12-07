@@ -195,8 +195,16 @@ failed. nist-dev-infra's three compact FC830s (176 threads each) crashed
 etcd under FIPS TLS load, while oac-dev-infra runs compact on the same
 hardware without FIPS.
 
-- **About 40 cores per control-plane node.** If they have much more than
-  about 40 threads, boot them with `nr_cpus=40` (4.4).
+- **Control-plane nodes: prefer recent, one- or two-socket hardware.** This
+  used to say "about 40 cores" and to cap anything larger. It no longer does,
+  and core count is **not** grounds to reject a node: see MOC-issues #870 and
+  BUILD.md step 5. The failure behind that advice was real but its cause was
+  not established -- those masters were 4-socket Broadwell FC830s, so sockets,
+  cross-socket lock traffic and CPU generation all moved with the core count,
+  and USBGuard was enabled in the same reboot as the cap. `nr_cpus=40` is kept
+  as something to try **if** a control plane starts going NotReady with etcd
+  thread pile-ups (4.4), not as a precaution. compliant-dev-infra's 48-CPU
+  R440s run uncapped and steady.
 - **Nodes new, or wiped since their last use** (800-171 3.8.3), every
   disk, **with the record kept**. The procedure and what to save are in
   6.2; it applies to a hub's own nodes just as much as to a workload
@@ -368,28 +376,37 @@ oc get openshiftapiserver -o=jsonpath='{range .items[0].status.conditions[?(@.ty
 # EncryptionCompleted, within about 20 minutes
 ```
 
-### 4.4 USBGuard, and 40 CPUs if the masters need it
+### 4.4 USBGuard
 
 Do this while the hub is empty: each master reboots once, and drains are
 cheap with nothing running. The USBGuard MachineConfig is always applied.
-Add `nr-cpus-machineconfig.yaml` only if 4.1 showed control-plane nodes
-with much more than about 40 threads; otherwise leave it out and skip the
-two CPU checks. Without it, etcd crashes under FIPS TLS handshake load
-once the hub is busy.
+
+**Do not add `nr-cpus-machineconfig.yaml` here.** This step used to apply it
+alongside USBGuard whenever the masters had more than about 40 threads. Two
+reasons it does not any more. It is not justified: the cause of the failure it
+was meant to prevent was never established (MOC-issues #870), the hardware it
+came from is being retired (#851), and compliant-dev-infra's 48-CPU masters
+run uncapped and steady. And applying both in one reboot is what made the
+original evidence unreadable -- the improvement attributed to the CPU cap was
+measured on a round that enabled USBGuard at the same time, so neither can be
+credited.
+
+If a control plane does start going NotReady with etcd thread pile-ups, the
+MachineConfig is kept and 9.1 says to try it. Apply it on its own then, in a
+reboot of its own, so the result means something.
 
 ```
 export KUBECONFIG=$HUB
 oc patch mcp master --type merge -p '{"spec":{"paused":true}}'
-oc apply -f $RB/nr-cpus-machineconfig.yaml -f $RB/usbguard-enable-machineconfig.yaml
+oc apply -f $RB/usbguard-enable-machineconfig.yaml
 oc get mc $(oc get mcp master -o jsonpath='{.spec.configuration.name}') \
-  -o jsonpath='{.spec.kernelArguments}{"\n"}'                   # includes nr_cpus=40
+  -o jsonpath='{.metadata.name}{"\n"}'      # a new rendered name, a minute or two later
 oc patch mcp master --type merge -p '{"spec":{"paused":false}}'
 oc wait mcp/master --for=condition=Updated --timeout=90m
 ```
 
-The rendered config name changes a minute or two after `apply`. If the
-kernel arguments do not show `nr_cpus=40`, wait and look again before
-unpausing.
+The rendered config name changes a minute or two after `apply`. If it has not
+changed yet, wait and look again before unpausing.
 
 The USBGuard unit waits for an extension that node hardening installs
 later, so `systemctl is-enabled usbguard` reports no such unit until
@@ -1280,7 +1297,7 @@ afternoon.
 | Loki discards hosted audit lines | The application tenant's line size and rate limits | `loki.tenantLimits` in the hub's audit-logging values (already set) |
 | A backup CronJob's Job fails with `copy hash <x> != <y>` | The snapshot is streamed out of the etcd pod with `oc exec cat`, and the copy arrived corrupt. The hash check is refusing a bad backup, which is correct. It gets likelier as the snapshot grows, and `backoffLimit` is 3, so a day's backup can be lost silently (MOC-issues #833) | Run one by hand: `oc create job -n etcd-backup --from=cronjob/etcd-backup-<cluster> etcd-backup-<cluster>-manual-<stamp>`. **Name it with the CronJob's name as the prefix**, or `verify.sh` T-14 will not count it and will keep reporting that backups have stopped while a good one sits on the volume |
 | A hosted cluster's API returns 500, "failing health checks: etcd"; etcd logs "took too long" | etcd's WAL file creation blocked on a stale NFS lock on the FlashBlade | Delete the stale `member/wal/*.tmp` file in etcd-0, then delete the etcd-0 pod. Hosted etcd belongs on LVM Storage (4.13), not NFS |
-| Masters go NotReady in turn, etcd restarts | FIPS TLS handshakes on large-core nodes | `nr_cpus=40` (4.4). Spells still happen a few times a day on affected hardware: wait them out |
+| Masters go NotReady in turn, etcd restarts | Not established. Seen only on nist-dev-infra's 4-socket Broadwell FC830s, where etcd passed its 4,096-thread limit under TLS handshake bursts. Attributed to FIPS and large core count, neither proven (MOC-issues #870) | Try `nr_cpus=40` ([nist-dev-infra/nr-cpus-machineconfig.yaml](nist-dev-infra/nr-cpus-machineconfig.yaml)), on its own and not with USBGuard, so the result is readable. It mitigated rather than fixed: spells went from hourly to a few a day. Not worth doing pre-emptively on a healthy cluster |
 | A kube-apiserver rollout stops: `installer-N` Pending on one master, the node `Unknown` | That master's kubelet froze at the moment its own API server switched revision; etcd on it stayed healthy | A graceful shutdown hangs on a node in this state. Check the other two masters' etcd members are healthy, then power-cycle it from its iDRAC (`racadm serveraction powercycle`). Back in about 9 minutes |
 | A hosted cluster loses its compliance namespaces | An ApplicationSet deleted its Applications when the cluster left the placement | `preserveResourcesOnDeletion: true` (already set; BUILD.md Part 2 step 3) |
 | A new hosted cluster's ACM add-ons crash-loop ("dial tcp 172.33.0.1:443: i/o timeout"), cluster-proxy down, every Argo app for it Unknown | An Egress NetworkPolicy isolated the namespace before the API and DNS rule arrived; the agents lost the API server and Argo could not finish | Fixed by the API and DNS egress rule in sync wave -1 (oac-apps [#282](https://github.com/CCI-MOC/oac-apps/pull/282)). To recover a cluster already in this state, render its policies and apply them with the cluster's own kubeconfig, then restart the add-on pods |
