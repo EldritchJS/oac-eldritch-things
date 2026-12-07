@@ -42,9 +42,26 @@ DISK_IMAGE="${DISK_IMAGE:-quay.io/kubevirt/cirros-container-disk-demo}"
 WAIT=300
 
 [ -n "$NODE_A" ] && [ -n "$NODE_B" ] && [ "$NODE_A" != "$NODE_B" ] || { echo "NODE_A and NODE_B are required and must differ" >&2; exit 2; }
+# Passthrough is judged by what the node advertises, not by
+# nvidia.com/gpu.workload.config. That label is set by the GPU Operator's
+# workload-config mechanism, which is how jetty did it; compliant-dev-workload0
+# instead binds vfio-pci through a MachineConfig (oac-apps #272) and never gets
+# the label, so checking it refused to run on a cluster that is in passthrough
+# (2026-12-07). A node offering a KubeVirt host device resource is in
+# passthrough; one offering nvidia.com/gpu is in container mode and is not.
 for n in "$NODE_A" "$NODE_B"; do
-  [ "$(oc get node "$n" -o jsonpath='{.metadata.labels.nvidia\.com/gpu\.workload\.config}' 2>/dev/null)" = vm-passthrough ] ||
-    { echo "$n is not a vm-passthrough node" >&2; exit 2; }
+  MODE=$(oc get node "$n" -o json 2>/dev/null | python3 -I -c '
+import json,sys
+a=json.load(sys.stdin).get("status",{}).get("allocatable",{})
+host=[k for k in a if k.startswith("nvidia.com/") and k != "nvidia.com/gpu" and a[k] not in ("0",)]
+if host: print("passthrough")
+elif a.get("nvidia.com/gpu") not in (None,"0"): print("container")
+else: print("none")')
+  case "$MODE" in
+    passthrough) ;;
+    container) echo "$n is in container mode (advertises nvidia.com/gpu), not passthrough" >&2; exit 2 ;;
+    *) echo "$n advertises no GPUs at all" >&2; exit 2 ;;
+  esac
 done
 RES=$(oc get node "$NODE_A" -o json | python3 -I -c '
 import json,sys
