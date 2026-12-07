@@ -152,6 +152,24 @@ wait_launcher_running() { # wait_launcher_running <tenant> <vm>
     p=$(launcher "$1" "$2"); [ -n "$p" ] && [ "$(phase_of "$1" "$p")" = Running ] && { node_of "$1" "$p"; return; }; sleep 5
   done
 }
+# Why a launcher never came up. "not running" on its own cannot tell apart a
+# pod the scheduler refused, one stuck pulling, and one whose QEMU would not
+# start with the devices it was given -- and those have nothing to do with each
+# other. Printed on failure so the run that costs GPU time also explains itself.
+diagnose_launcher() { # diagnose_launcher <tenant> <vm>
+  local ns="$PREFIX-$1" p
+  p=$(launcher "$1" "$2")
+  echo "       VM $2: $(oc get vm "$2" -n "$ns" -o jsonpath='{.status.printableStatus}' 2>/dev/null || echo 'no VM')"
+  echo "       VMI: $(oc get vmi "$2" -n "$ns" -o jsonpath='{.status.phase}{" "}{range .status.conditions[*]}{.type}={.status}{" "}{end}' 2>/dev/null || echo 'none')"
+  if [ -n "$p" ]; then
+    echo "       launcher $p: phase=$(phase_of "$1" "$p") node=$(node_of "$1" "$p" || echo unscheduled)"
+    oc get pod "$p" -n "$ns" -o jsonpath='{range .status.containerStatuses[*]}       container {.name}: ready={.ready} {.state}{"\n"}{end}' 2>/dev/null
+    oc get pod "$p" -n "$ns" -o jsonpath='{range .status.conditions[?(@.status=="False")]}       pod {.type}: {.reason} {.message}{"\n"}{end}' 2>/dev/null
+  else
+    echo "       no launcher pod exists"
+  fi
+  oc get events -n "$ns" --sort-by=.lastTimestamp -o jsonpath='{range .items[-6:]}       event {.involvedObject.kind} {.reason}: {.message}{"\n"}{end}' 2>/dev/null | cut -c1-160
+}
 
 echo "=== 1. tenant A cannot move its own project ==="
 OUT=$(oc annotate ns "$PREFIX-a" openshift.io/node-selector="kubernetes.io/hostname=$NODE_B" --overwrite \
@@ -163,7 +181,11 @@ echo "  (a real user, unlike this service account, may create new projects: proj
 echo "=== 2. tenant A's VM with all ${COUNT_A} of ${NODE_A}'s GPUs ==="
 vm a full "$COUNT_A" >/dev/null
 ON=$(wait_launcher_running a full)
-[ "$ON" = "$NODE_A" ] && ok "runs on $NODE_A" || bad "launcher on '${ON:-nothing, not running}', expected $NODE_A"
+if [ "$ON" = "$NODE_A" ]; then ok "runs on $NODE_A"
+else
+  bad "launcher on '${ON:-nothing, not running}', expected $NODE_A"
+  diagnose_launcher a full
+fi
 
 echo "=== 3. tenant A's next GPU VM, with $NODE_A full ==="
 vm a extra 1 >/dev/null
