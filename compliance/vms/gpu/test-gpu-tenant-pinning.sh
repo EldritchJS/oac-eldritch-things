@@ -122,6 +122,15 @@ spec:
   template:
     spec:
       ${4:+nodeSelector: {kubernetes.io/hostname: $4\}}
+      # A GPU tenant tolerates the hypervisor's taint. NFD taints a node per
+      # detected card with nvidia.com/gpu.product:NoSchedule (oac-apps #366),
+      # which is what keeps ordinary work off GPU hardware, so a workload that
+      # wants a GPU has to say so. oac-apps #372 does this for the node pools
+      # the platform creates; a tenant's own VM is not one of those, so the
+      # toleration is part of asking for a GPU and the test asserts it as such.
+      # Tolerating the taint does not widen where the VM may land: cases 4 to 7
+      # cover that, and the project's node selector still bounds it.
+      tolerations: [{key: nvidia.com/gpu.product, operator: Exists, effect: NoSchedule}]
       domain:
         devices:
           disks: [{name: root, disk: {bus: virtio}}]

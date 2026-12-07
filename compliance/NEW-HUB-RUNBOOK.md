@@ -1145,8 +1145,12 @@ A workload cluster whose GPUs go to KubeVirt VMs rather than to pods.
 
 1. **Values:** `values/<hub>/<cluster>/nvidia-gpu-operator.yaml` with
    `sandboxWorkloads` on and `defaultWorkload: vm-passthrough`, and
-   `nfd-operator.yaml` with `enableTaints: false` (every node is a GPU
-   node, so the taint would leave platform pods Pending). That file's
+   `nfd-operator.yaml`. `enableTaints` depends on whether the cluster has
+   a worker that is not a GPU node: `false` if every node is one, because
+   the taint would leave platform pods Pending with nowhere to go, and
+   `true` once there is somewhere for them to go, which is what keeps
+   ordinary work off hardware that costs money (oac-apps #366, #371).
+   Turning it on is subject to 7.1 below. That file's
    existence is what puts the cluster in `compliance-gpu-clusters`
    (4.10). Not the `massopen.cloud/feature-gpu` label: that placement
    also installs RHOAI, serverless, service mesh and Kueue, and starts
@@ -1172,6 +1176,39 @@ A workload cluster whose GPUs go to KubeVirt VMs rather than to pods.
 7. **FIPS:** `gpu-operator-certified` is accepted in
    `../tests/operator-fips-accepted.txt` as a WARN. NVIDIA's FIPS builds
    need an NVIDIA AI Enterprise subscription, which MOC does not have.
+
+### 7.1 Who tolerates the GPU taint
+
+With `enableTaints: true`, NFD taints a node per detected card with
+`nvidia.com/gpu.product:NoSchedule`. That taint is the thing keeping
+ordinary work off GPU hardware, so anything that does want a GPU has to
+say so. Three groups, and only one of them is anybody's to remember:
+
+- **The compliance agents**, which must run everywhere regardless. AIDE,
+  the audit collector and FileIntegrity already tolerate it from the
+  charts' defaults, on every cluster. Check it rather than assume it:
+  this is the precondition MOC-issues #858 exists to enforce, and a
+  missing toleration means a GPU node with no file-integrity monitoring,
+  which is a compliance gap that nothing will report as one.
+- **Node pools the platform creates.** A pool with `hostDevices` gets the
+  toleration from the `hosted-cluster` chart (oac-apps #372), so a GPU
+  pool added later works without anyone remembering.
+- **A tenant's own GPU workload**, which is nobody's default. A tenant
+  VM or pod asking for a GPU resource carries
+
+      tolerations:
+        - key: nvidia.com/gpu.product
+          operator: Exists
+          effect: NoSchedule
+
+  itself. There is no admission controller adding it: `patch-operator` is
+  being removed (MOC-issues #831), and `ExtendedResourceToleration` would
+  only help if the taint key were the extended resource's own name, which
+  it is not. So this has to be told to tenants, not just set in a chart.
+  `../vms/gpu/test-gpu-tenant-pinning.sh` asserts the contract, and its
+  second case is what fails when the toleration is missing: the launcher
+  stays Pending and the scheduler's only complaint is "untolerated
+  taint", which reads like a capacity problem.
 
 **GPUs cost money.** Stop a VM that is holding GPUs when it is not in
 use, and remember that stopping it needs the follow-up in §8.
