@@ -176,19 +176,38 @@ Upstream: `infra-cluster-deployment.md`. Hub name below: `<hub>`.
 4. **A standard layout: three dedicated control-plane nodes, plus workers.**
    Not compact. A drain then moves workloads onto workers, never onto the
    nodes that run etcd.
-5. **Control-plane nodes on current, one- or two-socket hardware, about
-   40 cores.** Under FIPS, every TLS handshake etcd serves is an OpenSSL
-   call that holds a thread, and contended locks get slower with more
-   cores and more sockets. On nist-dev-infra's 4-socket, 176-thread
-   Broadwell nodes, reconnection bursts after drains pushed etcd past its
-   4,096-thread limit and crashed it. Extra cores add no handshake
-   throughput, only contention ([nist-dev-infra/README.md](nist-dev-infra/README.md),
-   "Why etcd had thousands of handshakes in flight" and after). If only
-   larger nodes are available, boot them with `nr_cpus=40`
-   ([nist-dev-infra/nr-cpus-machineconfig.yaml](nist-dev-infra/nr-cpus-machineconfig.yaml)).
-   `maxcpus` does not hold on RHCOS: a udev rule brings the other CPUs
-   back online. On nist-dev-infra the NotReady spells went from about one
-   an hour to a few a day.
+5. **Control-plane nodes on current, one- or two-socket hardware.** Prefer
+   recent, low-socket-count hardware. This used to read "about 40 cores",
+   stated as a requirement, and it should not have: see MOC-issues #870.
+
+   What is established is one real failure. On nist-dev-infra's **4-socket,
+   176-thread Broadwell** masters, reconnection bursts after drains pushed
+   etcd past its 4,096-thread limit and crashed it, and the masters went
+   NotReady about once an hour. Thread counts were measured: etcd and
+   kube-apiserver peaked at 756 and 1,017 at 176 CPUs, against 55-214 and
+   69-204 at 40 ([nist-dev-infra/README.md](nist-dev-infra/README.md),
+   "Why etcd had thousands of handshakes in flight" and after).
+
+   What is **not** established is that core count is the variable. Those
+   nodes were 4-socket Broadwell, so socket count, cross-socket lock traffic
+   and CPU generation all moved with the core count and none was varied on
+   its own. nist-dev-infra's own notes say "Why is not proven" and call the
+   contention explanation a guess. The 40-CPU reboot also enabled USBGuard
+   in the same round, so even the improvement has two candidate causes. And
+   capping did not fix it: the spells went from about one an hour to a few a
+   day, so this was a partial mitigation of an unexplained fault, not a
+   remedy.
+
+   So do not reject hardware over core count, and do not cap a healthy
+   cluster. A 2-socket node with more than 40 cores is not disqualified by
+   anything we have measured. If a control plane does start going NotReady
+   with etcd thread pile-ups, `nr_cpus=40` is a thing to try, and the
+   MachineConfig is kept for that
+   ([nist-dev-infra/nr-cpus-machineconfig.yaml](nist-dev-infra/nr-cpus-machineconfig.yaml));
+   `maxcpus` does not hold on RHCOS, because a udev rule brings the other
+   CPUs back online. compliant-dev-infra's masters are 2-socket, 48-CPU
+   R440s with no cap and have been steady, which is the closest thing to a
+   counter-example we have.
 
 ### 2. Install: the decisions that cannot change later
 

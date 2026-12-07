@@ -96,11 +96,16 @@ fails on any new operator without the flag.
   NFS mount to the FlashBlade reuses that session, and later TLS mounts
   fail. The TLS StorageClass goes in with Portworx, before anything else
   ([nist-dev-infra/STORAGE-BRINGUP.md](nist-dev-infra/STORAGE-BRINGUP.md)).
-- **Under FIPS, large control-plane nodes kept dropping out.** The 176-CPU masters
-  went NotReady about once an hour, with etcd and kubelet thread pile-ups,
-  with or without a hosted control plane. Capped at 40 CPUs, like jetty's,
-  they stall less often, but still do, a few times a day. Cap with
-  `nr_cpus`; a udev rule undoes `maxcpus` ([nist-dev-infra/MASTER-ROUND.md](nist-dev-infra/MASTER-ROUND.md)).
+- **On nist-dev-infra, large 4-socket control-plane nodes kept dropping out.**
+  The 176-CPU Broadwell masters went NotReady about once an hour, with etcd and
+  kubelet thread pile-ups, with or without a hosted control plane. Capped at 40
+  CPUs, like jetty's, they stalled less often but still did, a few times a day,
+  so capping mitigated it rather than fixing it. Cap with `nr_cpus`; a udev rule
+  undoes `maxcpus` ([nist-dev-infra/MASTER-ROUND.md](nist-dev-infra/MASTER-ROUND.md)).
+  It was attributed to FIPS, and that is unproven: socket count, cross-socket
+  lock traffic and CPU generation all moved together, and USBGuard was enabled
+  in the same reboot (MOC-issues #870). compliant-dev-infra's 2-socket, 48-CPU
+  masters run uncapped and steady.
 - **An API server rollout can freeze a master.** On 2026-10-26 a new
   kube-apiserver revision froze the kubelet on two of the three masters
   at their switch; a graceful shutdown hung, and each came back after a
