@@ -209,6 +209,15 @@ Upstream: `infra-cluster-deployment.md`. Hub name below: `<hub>`.
    R440s with no cap and have been steady, which is the closest thing to a
    counter-example we have.
 
+   **And the hardware it came from is being retired.** Those masters were
+   Dell FX2 FC830s, a platform we are moving off for MOC 1.5 (MOC-issues
+   #851) because it has been trouble independently of any of this. Bad
+   hardware alone does not explain it either -- oac-dev-infra ran 176 CPUs
+   on the same FC830s without FIPS and stayed steady -- so the likeliest
+   reading is FIPS exposing something in that platform rather than either
+   on its own. Either way, a sizing rule derived from a chassis we are
+   leaving should not decide what replaces it.
+
 ### 2. Install: the decisions that cannot change later
 
 In `ai-ivp` (`open-accelerator` branch), as upstream, plus:

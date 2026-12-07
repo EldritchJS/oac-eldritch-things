@@ -105,7 +105,9 @@ fails on any new operator without the flag.
   It was attributed to FIPS, and that is unproven: socket count, cross-socket
   lock traffic and CPU generation all moved together, and USBGuard was enabled
   in the same reboot (MOC-issues #870). compliant-dev-infra's 2-socket, 48-CPU
-  masters run uncapped and steady.
+  masters run uncapped and steady. The nodes in question were Dell FX2
+  FC830s, which we are moving off anyway (#851), so do not carry this to
+  new hardware.
 - **An API server rollout can freeze a master.** On 2026-10-26 a new
   kube-apiserver revision froze the kubelet on two of the three masters
   at their switch; a graceful shutdown hung, and each came back after a
