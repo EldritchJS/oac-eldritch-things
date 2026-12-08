@@ -34,6 +34,7 @@ anything here changes.
 | 7 | `portworx/px-pure-csi-node` | Pure/Portworx | privileged, hostNetwork, hostPID, host `/`, `/dev`, `/etc/iscsi` | Mounting storage on the node for every pod |
 | 8 | `portworx-operator` ServiceAccount | Pure/Portworx | **cluster-wide `*` on every resource** | Operator design |
 | 9 | `rhacs-operator-controller-manager` ServiceAccount | Red Hat (ACS) | **cluster-wide `*` on every resource** | Operator design |
+| 10 | OpenShift Pipelines `pipeline` ServiceAccount (every namespace) | Red Hat | SCC `pipelines-scc`: root (`RunAsAny`), capability `SETFCAP` | Image builds (buildah) in pipeline runs |
 
 Rows 8 and 9 are effectively cluster-admin, Secrets included. Say so plainly.
 
@@ -203,6 +204,30 @@ These apply to every entry unless the entry says otherwise:
   (CRDs, webhooks, SCCs, cluster roles) for Central and SecuredCluster.
 - **Compensating:** egress limited to API and DNS (`manifests/18-*`).
 - **Revisit:** re-check at upgrades.
+
+### 10. OpenShift Pipelines `pipelines-scc` — Red Hat
+
+*Measured 2026-12-08 on compliant-dev-workload0 (operator 1.24.4); the same
+SCC is on compliant-dev-infra. Raised by the AI UAT Harness check T-11.*
+
+- **Privileges:** SCC `pipelines-scc`, a copy of `anyuid`: containers may run
+  as any user, root included, and may add one capability, `SETFCAP`. Not
+  privileged; no host network, PID, IPC, ports or host paths; privilege
+  escalation off; `MKNOD` dropped; SELinux `MustRunAs`. The operator binds
+  it to the `pipeline` ServiceAccount in **every** namespace
+  (`pipelines-scc-rolebinding`), so any tenant's pipeline run gets it.
+- **Who installs it:** the OpenShift Pipelines operator, through a
+  TektonInstallerSet; oac-apps installs the operator (`pipelines` chart).
+  Deleting or editing the SCC is undone by the operator.
+- **Why:** buildah, which pipeline tasks use to build images, sets file
+  capabilities while unpacking image layers and runs as root in the
+  container.
+- **Compensating:** the container is still confined by SELinux and has no
+  host access; ACS watches pipeline pods like any other workload.
+- **Revisit:** at each Pipelines upgrade. If no pipeline here builds images,
+  setting TektonConfig's default SCC (`spec.platforms.openshift.scc.default`)
+  to `restricted-v2` would remove the exception from pipeline pods; the SCC
+  itself would still exist.
 
 ---
 

@@ -463,7 +463,8 @@ for img in sys.stdin.read().split():
 # --------------------------------------------------------------- T-11 ------
 run_t11() {
   hdr "T-11  SCC capability exceptions are known"
-  # This check fails purely because of NVIDIA + KubeVirt. Track the set so a
+  # This check fails purely because of NVIDIA, KubeVirt and OpenShift Pipelines
+  # (PRIVILEGED-WORKLOADS.md #10). Track the set so a
   # NEW privileged SCC cannot appear unnoticed.
   local offenders
   offenders=$(oc get scc -o json 2>/dev/null | python3 -c "
@@ -477,11 +478,11 @@ print('\n'.join(sorted(s['metadata']['name'] for s in d['items']
   local unexpected=0
   for s in $offenders; do
     case "$s" in
-      nvidia-*|kubevirt-controller) ;;
+      nvidia-*|kubevirt-controller|pipelines-scc) ;;
       *) bad "unexpected privileged SCC: $s"; unexpected=$((unexpected+1)) ;;
     esac
   done
-  [ "$unexpected" = "0" ] && ok "all $n are the known NVIDIA/KubeVirt set (expected, documented)"
+  [ "$unexpected" = "0" ] && ok "all $n are the known NVIDIA/KubeVirt/Pipelines set (expected, documented)"
 }
 
 # --------------------------------------------------------------- T-12 ------
