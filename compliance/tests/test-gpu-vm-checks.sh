@@ -82,7 +82,7 @@ json.dump({"items": [{"spec": {"configuration": {"permittedHostDevices": phd(kp)
           open(f"{d}/kv.json", "w"))
 EOF
 }
-cpol() { # cpol <enabled|disabled|none> [defaultWorkload]
+cpol() { # cpol <enabled|disabled|none> [defaultWorkload] [mode]
   python3 - "$@" > "$D/cp.json" <<'EOF'
 import json, sys
 state = sys.argv[1]
@@ -91,10 +91,23 @@ if state == "none":
 sw = {"enabled": state == "enabled"}
 if len(sys.argv) > 2:
     sw["defaultWorkload"] = sys.argv[2]
+if len(sys.argv) > 3:
+    sw["mode"] = sys.argv[3]
 print(json.dumps({"items": [{"spec": {"sandboxWorkloads": sw}}]}))
 EOF
 }
-run() { python3 "$CHECKS" "$D/nodes.json" "$D/vms.json" "$D/hco.json" "$D/kv.json" "$D/cp.json"; }
+nss() { # nss <namespace=node-selector>...   (an empty selector: no annotation)
+  python3 - "$@" > "$D/ns.json" <<'EOF2'
+import json, sys
+items = []
+for a in sys.argv[1:]:
+    name, sel = a.split("=", 1)
+    ann = {"openshift.io/node-selector": sel} if sel else {}
+    items.append({"metadata": {"name": name, "annotations": ann}})
+print(json.dumps({"items": items}))
+EOF2
+}
+run() { python3 "$CHECKS" "$D/nodes.json" "$D/vms.json" "$D/hco.json" "$D/kv.json" "$D/cp.json" "$D/ns.json"; }
 
 expect() { # expect <label> <LEVEL> <check> <substring>
   local out; out=$(run)
@@ -123,6 +136,7 @@ vms "VirtualMachine:alice/vm1:None:gpu" "VirtualMachineInstance:alice/vm1:n1:gpu
     "VirtualMachineInstance:bob/plain:n1:nogpu"
 crs LiveMigrate "$RES=true" "$RES=true"
 cpol enabled container
+nss "alice=kubernetes.io/hostname=n1" "bob="
 expect_none "healthy cluster: nothing fails" FAIL
 expect_none "healthy cluster: nothing warns" WARN
 
@@ -180,9 +194,40 @@ cpol enabled vm-passthrough
 expect "defaultWorkload other than container warns" WARN sandbox "every unlabelled GPU node serves VMs"
 cpol enabled
 expect "unset defaultWorkload counts as container" PASS sandbox "defaultWorkload container"
+cpol enabled container kata
+expect "sandbox mode kata warns" WARN sandbox "GPUs go to Kata"
 nodes "n2:container:nvidia.com/gpu=4"
 cpol disabled
 expect "sandbox off with no VM label passes" PASS sandbox "no node labelled for VMs"
+
+# The ClusterPolicy's default mode counts for an unlabelled node
+# (compliant-dev-workload0 labels none).
+python3 - "$D" "$RES" <<'EOF2'
+import json, sys
+d, res = sys.argv[1:]
+json.dump({"items": [{"metadata": {"name": "n3", "labels": {}}, "status": {"allocatable": {res: "2"}}}]},
+          open(f"{d}/nodes.json", "w"))
+EOF2
+vms
+crs None - -
+cpol enabled vm-passthrough
+expect "unlabelled node in the default vm-passthrough mode is checked" FAIL permitted "(on n3) not in permittedHostDevices"
+cpol enabled container
+expect "unlabelled node in the default container mode is not" PASS permitted "no node advertises a passthrough GPU"
+
+# pinning
+cpol enabled container
+vms "VirtualMachineInstance:alice/vm1:n1:gpu" "VirtualMachineInstance:bob/vm2:n2:gpu"
+nss "alice=kubernetes.io/hostname=n1" "bob=kubernetes.io/hostname=n2"
+expect "each GPU tenant pinned to its own node passes" PASS pinning "bob pinned to n2"
+nss "alice=kubernetes.io/hostname=n1" "bob=kubernetes.io/hostname=n1"
+expect "two GPU tenants pinned to one node fail" FAIL pinning "n1 has GPU VMs from several pinned namespaces: alice, bob"
+nss "alice=kubernetes.io/hostname=n1" "bob="
+expect "an unpinned GPU tenant warns" WARN pinning "bob runs GPU VMs but has no openshift.io/node-selector"
+nss "alice=kubernetes.io/hostname=n1" "bob=node-role.kubernetes.io/worker="
+expect "a selector without a hostname warns" WARN pinning "without kubernetes.io/hostname"
+nss "alice=kubernetes.io/hostname=n1" "bob=kubernetes.io/hostname=n9"
+expect "pinned elsewhere than its VM runs warns" WARN pinning "bob is pinned to n9 but its GPU VM runs on n2"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -161,7 +161,30 @@ else
   t_dev=$(sed -n 's/^TESTED_DEVICE=//p' "$rec" 2>/dev/null)
   t_reset=$(sed -n 's/^TESTED_RESET_METHOD=//p' "$rec" 2>/dev/null)
   t_vbios=$(sed -n 's/^TESTED_VBIOS=//p' "$rec" 2>/dev/null)
-  for n in $(oc get nodes -l nvidia.com/gpu.workload.config=vm-passthrough -o jsonpath='{.items[*].metadata.name}'); do
+  # A node's mode is its nvidia.com/gpu.workload.config label, else the
+  # ClusterPolicy's default (verify.sh's gpu_mode): compliant-dev-workload0
+  # labels no node and defaults to vm-passthrough.
+  cp_default=$(oc get clusterpolicy -o jsonpath='{.items[0].spec.sandboxWorkloads.enabled}/{.items[0].spec.sandboxWorkloads.defaultWorkload}' 2>/dev/null)
+  case "$cp_default" in true/?*) cp_default=${cp_default#true/} ;; *) cp_default=container ;; esac
+  for n in $GPU_NODES; do
+    mode=$(oc get node "$n" -o jsonpath='{.metadata.labels.nvidia\.com/gpu\.workload\.config}')
+    [ "${mode:-$cp_default}" = vm-passthrough ] || continue
+    [ "$(oc get node "$n" -o jsonpath='{.metadata.labels.kubevirt\.io/schedulable}')" = true ] \
+      || bad "$n is in vm-passthrough mode but not kubevirt.io/schedulable: no VM can use its GPUs"
+    # NFD's record of the kernel's IOMMU drivers: readable without a debug
+    # pod, so a hosted spoke gets this much. The key is "kernel.config",
+    # one key with a dot in it.
+    iommu=$(oc get nodefeatures -A -l "nfd.node.kubernetes.io/node-name=$n" -o json 2>/dev/null | python3 -c '
+import json, sys
+items = json.load(sys.stdin).get("items", [])
+if not items: print("none"); sys.exit()
+e = items[0]["spec"].get("features", {}).get("attributes", {}).get("kernel.config", {}).get("elements", {})
+print(" ".join(k for k in ("AMD_IOMMU", "INTEL_IOMMU") if e.get(k) == "y") or "off")' 2>/dev/null)
+    case "$iommu" in
+      none|"") warn "$n: no NodeFeature to read its kernel IOMMU configuration from" ;;
+      off)     bad "$n: kernel built without an AMD or Intel IOMMU driver (NodeFeature)" ;;
+      *)       ok "$n kernel IOMMU drivers: $iommu (NodeFeature)" ;;
+    esac
     r=$(oc debug "node/$n" -n default --quiet -- chroot /host sh -c \
         'm=missing; [ -d /sys/module/vfio_iommu_type1 ] && m=loaded
          g=$(ls /sys/kernel/iommu_groups 2>/dev/null | wc -l)
@@ -202,14 +225,15 @@ else
   done
   # Placement and configuration of GPU VMs: one tenant per node, no
   # LiveMigrate, every passthrough resource permitted, no containerDisk, the
-  # ClusterPolicy's sandbox settings. Logic and fixtures:
+  # ClusterPolicy's sandbox settings, each GPU tenant pinned to its own node. Logic and fixtures:
   # ../lib/gpu-vm-checks.py, ./test-gpu-vm-checks.sh.
   if [ "$HAS_VIRT" = 1 ]; then
     d=$(mktemp -d)
     if oc get nodes -o json > "$d/nodes.json" 2>/dev/null \
        && oc get vm,vmi -A -o json > "$d/vms.json" 2>/dev/null \
        && oc get hyperconverged -A -o json > "$d/hco.json" 2>/dev/null \
-       && oc get kubevirt -A -o json > "$d/kv.json" 2>/dev/null; then
+       && oc get kubevirt -A -o json > "$d/kv.json" 2>/dev/null \
+       && oc get namespaces -o json > "$d/ns.json" 2>/dev/null; then
       oc get clusterpolicy -o json > "$d/cp.json" 2>/dev/null || echo '{"items":[]}' > "$d/cp.json"
       while IFS=$'\t' read -r lvl check detail; do
         case "$lvl" in
@@ -217,7 +241,7 @@ else
           FAIL) bad "$check: $detail" ;;
           *)    warn "$check: $detail" ;;
         esac
-      done < <(python3 ../lib/gpu-vm-checks.py "$d/nodes.json" "$d/vms.json" "$d/hco.json" "$d/kv.json" "$d/cp.json")
+      done < <(python3 ../lib/gpu-vm-checks.py "$d/nodes.json" "$d/vms.json" "$d/hco.json" "$d/kv.json" "$d/cp.json" "$d/ns.json")
     else
       bad "could not read nodes, VMs, HyperConverged or KubeVirt for the GPU VM checks"
     fi

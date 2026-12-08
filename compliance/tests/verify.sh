@@ -1043,15 +1043,77 @@ run_t19() {
 # --------------------------------------------------------------- T-20 ------
 # Session limits (3.1.11, 3.13.9): OAuth tokens expire and time out when
 # idle. On a hosted cluster they are set on the HostedCluster, on the hub.
+# A hub checks its own OAuth and every HostedCluster's (the harness's H-05).
+t20_tokens() { # t20_tokens <label> <age> <idle>
+  [ -n "$2" ] && [ "$2" -gt 0 ] 2>/dev/null && [ "$2" -le 86400 ] && ok "$1: access tokens expire after ${2}s" \
+    || bad "$1: accessTokenMaxAgeSeconds '${2:-unset}' (want <= 86400)"
+  [ -n "$3" ] && ok "$1: idle timeout $3" || bad "$1: accessTokenInactivityTimeout unset"
+}
 run_t20() {
   hdr "T-20  OAuth token lifetime and idle timeout (3.1.11)"
-  is_hosted && { skip "hosted cluster: set on its HostedCluster (spec.configuration.oauth), check on the hub"; return; }
-  local age idle
-  age=$(jp oauth cluster "" '{.spec.tokenConfig.accessTokenMaxAgeSeconds}')
-  idle=$(jp oauth cluster "" '{.spec.tokenConfig.accessTokenInactivityTimeout}')
-  [ -n "$age" ] && [ "$age" -le 86400 ] && ok "access tokens expire after ${age}s" \
-    || bad "accessTokenMaxAgeSeconds '${age:-unset}' (want <= 86400)"
-  [ -n "$idle" ] && ok "idle timeout $idle" || bad "accessTokenInactivityTimeout unset"
+  local tc='{.spec.configuration.oauth.tokenConfig.accessTokenMaxAgeSeconds} {.spec.configuration.oauth.tokenConfig.accessTokenInactivityTimeout}'
+  if is_hosted; then
+    [ -z "${HUB_KUBECONFIG:-}" ] && { skip "hosted cluster: set on its HostedCluster; set HUB_KUBECONFIG to check it"; return; }
+    local age idle
+    read -r age idle <<< "$(hub_oc get hostedcluster -A -o jsonpath="{range .items[?(@.metadata.name==\"$CLUSTER\")]}$tc{end}")"
+    t20_tokens "HostedCluster $CLUSTER" "$age" "$idle"; return
+  fi
+  t20_tokens "this cluster" "$(jp oauth cluster "" '{.spec.tokenConfig.accessTokenMaxAgeSeconds}')" \
+    "$(jp oauth cluster "" '{.spec.tokenConfig.accessTokenInactivityTimeout}')"
+  oc get crd hostedclusters.hypershift.openshift.io >/dev/null 2>&1 || return
+  local hc age idle
+  while read -r hc age idle; do
+    [ -n "$hc" ] && t20_tokens "HostedCluster $hc" "$age" "$idle"
+  done <<< "$(oc get hostedcluster -A -o jsonpath="{range .items[*]}{.metadata.name} $tc{\"\\n\"}{end}" 2>/dev/null)"
+}
+
+# --------------------------------------------------------------- T-29 ------
+# A hub's hosted clusters, read from the hub (the harness's H-01, H-06,
+# H-07): each HostedCluster Available with an OAuth callback URL, each
+# NodePool with the nodes it asks for. PARKED_NODEPOOLS, a regex on
+# <cluster>/<nodepool>, names pools stopped on purpose (a GPU VM worker
+# that should not hold its GPUs between runs): a NOTE, not a FAIL.
+run_t29() {
+  hdr "T-29  Hosted clusters and NodePools (from the hub)"
+  if ! oc get crd hostedclusters.hypershift.openshift.io >/dev/null 2>&1; then skip "not a hub (no HostedCluster API)"; return; fi
+  local hc av cb pool c want have n=0
+  while read -r hc av cb; do
+    [ -n "$hc" ] || continue; n=$((n+1))
+    [ "$av" = True ] && ok "HostedCluster $hc Available" || bad "HostedCluster $hc Available=${av:-unknown}"
+    [ -n "$cb" ] && ok "HostedCluster $hc has an OAuth callback URL" \
+      || bad "HostedCluster $hc has no status.oauthCallbackURLTemplate: its SSO cannot log in"
+  done <<< "$(oc get hostedcluster -A -o jsonpath='{range .items[*]}{.metadata.name} {.status.conditions[?(@.type=="Available")].status} {.status.oauthCallbackURLTemplate}{"\n"}{end}' 2>/dev/null)"
+  [ "$n" = 0 ] && { skip "no HostedClusters"; return; }
+  while read -r pool c want have; do
+    [ -n "$pool" ] || continue
+    if [ "${want:-1}" = "${have:-0}" ]; then ok "NodePool $c/$pool has ${have:-0} of ${want:-1} nodes"
+    elif [ -n "${PARKED_NODEPOOLS:-}" ] && printf '%s\n' "$c/$pool" | grep -qE "$PARKED_NODEPOOLS"; then
+      info "NOTE NodePool $c/$pool has ${have:-0} of ${want:-1} nodes, parked by PARKED_NODEPOOLS"
+    else bad "NodePool $c/$pool has ${have:-0} of ${want:-1} nodes"; fi
+  done <<< "$(oc get nodepool -A -o jsonpath='{range .items[*]}{.metadata.name} {.spec.clusterName} {.spec.replicas} {.status.replicas}{"\n"}{end}' 2>/dev/null)"
+}
+
+# --------------------------------------------------------------- T-30 ------
+# Unrequested GPUs (the harness's C-09, oac-apps #208): the container toolkit
+# refuses NVIDIA_VISIBLE_DEVICES from an unprivileged pod, and only the GPU
+# Operator may use the nvidia* RuntimeClasses. Without the first, any pod
+# that sets the variable and runs on the nvidia runtime gets every GPU.
+run_t30() {
+  hdr "T-30  Unrequested GPU protections"
+  [ -z "$(oc get clusterpolicy -o name 2>/dev/null)" ] && { skip "no GPU Operator ClusterPolicy"; return; }
+  local env act
+  env=$(oc get clusterpolicy -o jsonpath='{.items[0].spec.toolkit.env[?(@.name=="ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED")].value}' 2>/dev/null)
+  [ "$env" = false ] && ok "toolkit refuses unrequested NVIDIA_VISIBLE_DEVICES" \
+    || bad "toolkit does not set ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED=false (got '${env:-unset}')"
+  if ! oc get validatingadmissionpolicy nvidia-runtimeclass-operator-only >/dev/null 2>&1; then
+    warn "admission policy nvidia-runtimeclass-operator-only is missing"; return
+  fi
+  act=$(jp validatingadmissionpolicybinding nvidia-runtimeclass-operator-only "" '{.spec.validationActions}')
+  case "$act" in
+    *Deny*) ok "nvidia* RuntimeClasses are restricted to the GPU Operator ($act)" ;;
+    "")     warn "admission policy binding nvidia-runtimeclass-operator-only is missing" ;;
+    *)      warn "admission policy nvidia-runtimeclass-operator-only is not enforcing ($act)" ;;
+  esac
 }
 
 # --------------------------------------------------------------- T-21 ------
@@ -1571,13 +1633,13 @@ fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28"
+ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30"
 # No GPUs and no GPU Operator: the GPU tests have nothing to check.
 HAS_GPU=0
 { oc get ns "$GPU_NS" >/dev/null 2>&1 || [ -n "$(oc get nodes -l nvidia.com/gpu.present=true -o name 2>/dev/null)" ]; } && HAS_GPU=1
 RUN="${ONLY:-$ALL}"
 for t in ${RUN//,/ }; do
-  case "$t" in t06|t07|t12|t17)
+  case "$t" in t06|t07|t12|t17|t30)
     if [ "$HAS_GPU" = 0 ]; then
       [ -z "$ONLY" ] && { hdr "$(echo "$t" | tr t T)  (GPU)"; skip "no GPU nodes or GPU Operator on this cluster"; }
       continue

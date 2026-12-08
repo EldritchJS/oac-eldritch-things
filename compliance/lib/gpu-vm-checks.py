@@ -22,10 +22,20 @@ Each check turns a finding from ../vms/gpu/README.md into a rule:
   sandbox    A node labelled for VMs needs sandboxWorkloads on in the GPU
              Operator's ClusterPolicy, or the label does nothing. A
              defaultWorkload other than container sends every unlabelled GPU
-             node to VMs, which should be a choice: WARN.
+             node to VMs, which should be a choice: WARN. A mode other
+             than kubevirt (the CRD's default) hands GPUs to Kata: WARN.
+  pinning    Two namespaces running GPU VMs are not pinned to the same node
+             by their openshift.io/node-selector: FAIL. A GPU VM namespace
+             with no hostname pin, or pinned to a node other than the one its
+             VM runs on: WARN. Needs namespaces.json; without it, skipped.
+
+A node's GPU mode is its nvidia.com/gpu.workload.config label, else the
+ClusterPolicy's sandboxWorkloads.defaultWorkload when sandbox workloads are
+on, else container: compliant-dev-workload0 labels no node and sets
+vm-passthrough as the default (verify.sh's gpu_mode, the same rule).
 
 Usage: gpu-vm-checks.py <nodes.json> <vms.json> <hco.json> <kubevirt.json>
-                        <clusterpolicy.json>
+                        <clusterpolicy.json> [<namespaces.json>]
 
   nodes.json     oc get nodes -o json
   vms.json       oc get vm,vmi -A -o json
@@ -33,6 +43,7 @@ Usage: gpu-vm-checks.py <nodes.json> <vms.json> <hco.json> <kubevirt.json>
   kubevirt.json  oc get kubevirt -A -o json
   clusterpolicy.json  oc get clusterpolicy -o json  (an empty list without
                  the GPU Operator)
+  namespaces.json  oc get namespaces -o json  (optional)
 
 Prints tab-separated lines:  LEVEL  CHECK  DETAIL   (LEVEL is PASS, FAIL or
 WARN). Fixtures and negative tests: ../tests/test-gpu-vm-checks.sh.
@@ -46,6 +57,14 @@ MODE_LABEL = "nvidia.com/gpu.workload.config"
 
 def items(path):
     return json.load(open(path)).get("items", [])
+
+
+def gpu_mode(node, policies):
+    mode = node["metadata"].get("labels", {}).get(MODE_LABEL)
+    if mode:
+        return mode
+    sw = (policies[0].get("spec", {}).get("sandboxWorkloads") or {}) if policies else {}
+    return (sw.get("defaultWorkload") or "container") if sw.get("enabled") else "container"
 
 
 def gpu_devices(spec):
@@ -103,10 +122,10 @@ def check_eviction(vms, hco_spec):
     return out or [("PASS", "eviction", "no GPU VM defined")]
 
 
-def check_permitted(nodes, hco_spec, kv_spec):
+def check_permitted(nodes, hco_spec, kv_spec, policies):
     advertised = {}
     for n in nodes:
-        if n["metadata"].get("labels", {}).get(MODE_LABEL) != "vm-passthrough":
+        if gpu_mode(n, policies) != "vm-passthrough":
             continue
         for res, qty in n.get("status", {}).get("allocatable", {}).items():
             if res.startswith(PREFIX) and res != PREFIX + "gpu" and str(qty) != "0":
@@ -169,6 +188,44 @@ def check_sandbox(nodes, policies):
             out.append(("PASS", "sandbox", "defaultWorkload container: only labelled nodes serve VMs"))
         else:
             out.append(("WARN", "sandbox", f"defaultWorkload {dw}: every unlabelled GPU node serves VMs"))
+        mode = sw.get("mode") or "kubevirt"
+        if mode != "kubevirt":
+            out.append(("WARN", "sandbox", f"sandboxWorkloads mode {mode}: GPUs go to Kata, not KubeVirt VMs"))
+    return out
+
+
+def check_pinning(vms, namespaces):
+    running = {}
+    for o in vms:
+        if o["kind"] != "VirtualMachineInstance" or not gpu_devices(o["spec"]):
+            continue
+        if o.get("status", {}).get("phase") in ("Succeeded", "Failed"):
+            continue
+        node = o.get("status", {}).get("nodeName")
+        if node:
+            running[o["metadata"]["namespace"]] = node
+    if not running:
+        return [("PASS", "pinning", "no GPU VM running")]
+    selector = {n["metadata"]["name"]: n["metadata"].get("annotations", {}).get("openshift.io/node-selector", "")
+                for n in namespaces}
+    out, pinned = [], {}
+    for ns, node in sorted(running.items()):
+        sel = selector.get(ns, "")
+        host = next((p.strip().split("=", 1)[1] for p in sel.split(",")
+                     if p.strip().startswith("kubernetes.io/hostname=")), "")
+        if not sel:
+            out.append(("WARN", "pinning", f"{ns} runs GPU VMs but has no openshift.io/node-selector"))
+        elif not host:
+            out.append(("WARN", "pinning", f"{ns} has a node selector without kubernetes.io/hostname: {sel}"))
+        else:
+            if host != node:
+                out.append(("WARN", "pinning", f"{ns} is pinned to {host} but its GPU VM runs on {node}"))
+            pinned.setdefault(host, []).append(ns)
+    for host, nss in sorted(pinned.items()):
+        if len(nss) > 1:
+            out.append(("FAIL", "pinning", f"{host} has GPU VMs from several pinned namespaces: {', '.join(nss)}"))
+        else:
+            out.append(("PASS", "pinning", f"{nss[0]} pinned to {host}"))
     return out
 
 
@@ -180,7 +237,7 @@ def hco_settings(hco):
     return {k: virt.get(k, spec.get(k)) for k in ("evictionStrategy", "permittedHostDevices")}
 
 
-def main(nodes_f, vms_f, hco_f, kv_f, cp_f):
+def main(nodes_f, vms_f, hco_f, kv_f, cp_f, ns_f=None):
     nodes, vms = items(nodes_f), items(vms_f)
     hcos, kvs, cps = items(hco_f), items(kv_f), items(cp_f)
     hco_spec = hco_settings(hcos[0]) if hcos else {}
@@ -188,12 +245,13 @@ def main(nodes_f, vms_f, hco_f, kv_f, cp_f):
     cnv = next((v.get("version") for v in (hcos[0].get("status", {}).get("versions") or [])
                 if v.get("name") == "operator"), "") if hcos else ""
     for line in (check_tenancy(vms) + check_eviction(vms, hco_spec)
-                 + check_permitted(nodes, hco_spec, kv_spec) + check_disk(vms, cnv)
-                 + check_sandbox(nodes, cps)):
+                 + check_permitted(nodes, hco_spec, kv_spec, cps) + check_disk(vms, cnv)
+                 + check_sandbox(nodes, cps)
+                 + (check_pinning(vms, items(ns_f)) if ns_f else [])):
         print("\t".join(line))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6:
+    if len(sys.argv) not in (6, 7):
         sys.exit(__doc__)
     main(*sys.argv[1:])

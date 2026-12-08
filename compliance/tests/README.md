@@ -96,11 +96,13 @@ with the hub's kubeconfig as well, or they are skipped:
 | T-17 | No GPU claimed (billing) | GPUs on MOC are billed while claimed. FAILs on any non-terminal pod requesting an `nvidia.com/*` resource (pending included), any Deployment/StatefulSet/DaemonSet/Job/CronJob template requesting one (a template at 0 replicas claims tomorrow), any VM/VMI with a GPU or host device, and any GPU node whose own allocation count is non-zero. `GPU_CLAIM_ALLOW_NS=<regex>` downgrades approved namespaces to WARN; the GPU operator's seconds-long CUDA validator is always a WARN. Logic in `../lib/gpu-claims.py`; negative-tested offline with synthetic objects (no real GPU claimed). |
 | T-18 | Operators claim FIPS support | Every installed operator's CSV must carry `features.operators.openshift.io/fips-compliant=true`, or be listed in `operator-fips-accepted.txt`, which makes it a WARN (a recorded gap needing a decision). Any other unflagged operator FAILs, so a new one cannot slip in. The Compliance Operator's scans do not look at installed operators. Record and decisions: `operator-fips-inventory.md`. Negative-tested by dropping an entry from the list. |
 | T-19 | Local disks encrypted (3.13.16) | Every LUKS device on every node is LUKS2 with at least one Tang binding, and no disk or partition holds an unencrypted filesystem (boot and EFI partitions excepted). Skipped on KubeVirt hosted clusters, whose disks are the hypervisor's. |
-| T-20 | OAuth token lifetime (3.1.11) | OAuth access tokens expire within 24 hours, and an inactivity timeout is set. |
+| T-20 | OAuth token lifetime (3.1.11) | OAuth access tokens expire within 24 hours, and an inactivity timeout is set. A hub also checks every HostedCluster's `spec.configuration.oauth`; a hosted cluster reads its own from the hub. |
 | T-21 | Clocks synchronised (3.3.7) | chronyd active and `timedatectl` reports NTP synchronised on every node. |
 | T-22 | API audit and forwarding (3.3.1) | The API audit profile is `WriteRequestBodies` or `AllRequestBodies`; the ClusterLogForwarder with the audit input is Ready; Loki dropping lines for size FAILs, rate-limit refusals WARN. |
 | T-23 | USB storage blocked (3.8.7) | `nousb` on the kernel command line or USBGuard active, on every node. |
 | T-24 | Hub admission policies | The `compliant-hosted-clusters` and `flashblade-nfs-tls` bindings are on `Deny`. SKIP on a cluster that is not a hub. |
+| T-29 | Hosted clusters (hub) | Every HostedCluster Available with an OAuth callback URL, every NodePool with the nodes it asks for. `PARKED_NODEPOOLS=<regex on cluster/pool>` notes pools stopped on purpose instead of failing. SKIP on a cluster that is not a hub. The harness's H-01, H-06, H-07. |
+| T-30 | Unrequested GPU protections | The ClusterPolicy's toolkit sets `ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED=false` (FAIL), and `nvidia-runtimeclass-operator-only` is bound on `Deny` (WARN). oac-apps #208; the harness's C-09. |
 | T-12 | GPU switch is delegated & constrained | `gpu-modality-switcher` can patch only the GPU nodes (verified by SubjectAccessReview), cannot touch masters or delete nodes, and the admission policy exists. WARNs while the policy is non-enforcing. |
 
 ### Unit tests — no cluster needed
@@ -108,7 +110,9 @@ with the hub's kubeconfig as well, or they are skipped:
 `./test-gpu-vm-checks.sh` feeds `lib/gpu-vm-checks.py` synthetic nodes, VMs
 and CRs, so each FAIL path runs: two tenants' GPU VMs on one node, a GPU VM
 that would block drains, a passthrough resource the webhook would reject, a
-GPU VM on a `containerDisk`, a VM label the GPU Operator ignores. A
+GPU VM on a `containerDisk`, a VM label the GPU Operator ignores, a
+sandbox mode other than kubevirt, two GPU tenants pinned to one node, and
+an unlabelled node in the ClusterPolicy's default passthrough mode. A
 properly set up cluster only ever shows the PASS side. Both HyperConverged
 layouts are covered (v1 keeps the settings under `spec.virtualization`).
 
