@@ -1347,6 +1347,7 @@ afternoon.
 | A hypervisor NodePool roll stalls: the node stays cordoned, CAPK logging "no matches for kind \"KubevirtMachine\"" | The VM is not live-migratable and its eviction strategy is `External`, so CAPK handles the eviction, and seems to send its update to the infra cluster, where the kind does not exist (MOC-issues #826, fixed) | `evictionStrategy: None` (§8), which is how a GPU VM cluster is built now. On a cluster still set to `External`, delete the VMI by hand, then clear the Machine's failure below |
 | A KubeVirt cluster's console and apps unreachable after its VM was stopped: the LoadBalancer address not announced, its endpoint slice on the hypervisor `ready=false` | The stop left the CAPI Machine `Failed` ("VMI has reached a permanent finalized state"), which never clears; HCCO marks the endpoint not ready. Seen with `evictionStrategy: External`; with `None` the Machine stayed `Running` through a stop (2026-11-25) | Remove the Machine's `status.failureReason` and `failureMessage` on the hub. HCCO marks the endpoint ready within seconds; if the endpoint slice is missing, restart `hosted-cluster-config-operator` in that cluster's namespace |
 | AIDE Failed after a roll, a reinstall or a new operator | Expected writes: the machine-config daemon's logs, `/etc/hosts` on a fresh node, LVM Storage's archive files, the GPU Operator's CRI-O drop-in, `policy.json` and `registries.conf` | Re-initialise the affected nodes, one at a time (4.10) |
+| AIDE Failed on every hub node at once, on `keepalived.conf` and `Corefile` | A node was added or removed; the BareMetal platform re-renders both on every node from the membership | Re-initialise every node, one at a time, once the node change has settled (13.8). Not an exclusion |
 | An operator looks monitored but has no metrics: ServiceMonitors present, Services with endpoints, nothing in Prometheus | The namespace carries no `openshift.io/cluster-monitoring` label, so the platform Prometheus will not read it, and the operator's ServiceMonitor uses a bearer token file, which user workload monitoring refuses. The only sign is an `InvalidConfiguration` event | `oc get events -n <ns> --field-selector reason=InvalidConfiguration`. If the chart owns the namespace, label it as `charts/metallb` now does (oac-apps#302). T-27 catches it; MOC-issues #834 |
 | An alerting rule never fires and never errors | A PrometheusRule in a user namespace is evaluated by **Thanos Ruler**, not by `prometheus-user-workload`, and only Thanos Ruler can see platform metrics such as `kube_cronjob_*` through thanos-querier. A rule needing those, placed where the other evaluates it, is a silent no-op. A namespace with no cluster-monitoring label plus `openshift.io/user-monitoring=false` on the rule is read by nobody at all | Check which ruler holds it: `oc exec thanos-ruler-user-workload-0 -n openshift-user-workload-monitoring -c thanos-ruler -- curl -s localhost:10902/api/v1/rules`. T-28 checks every rule is loaded somewhere and healthy |
 | A new worker is **Ready**, but the LVMCluster goes Failed: "the volume group vg0 does not exist (or was not tagged properly with @lvms)" | The worker is not in `vars.yml`'s worker list, so `lvms-disk.sh`'s hostname `case` falls through `*) exit 0` and never claims its LVM disk | Add it (13.1) and re-render `98-worker-lvms-disk`. Nothing about the node looks wrong until you look for `/dev/mapper/lvms` |
@@ -1776,6 +1777,17 @@ each new pod waits for its predecessor to finish a slow graceful
 shutdown. `Progressing=True` for two to four minutes per roll, with
 `Available=True` and `Degraded=False` throughout, is the normal shape.
 Three node changes means three rolls.
+
+**AIDE fails on every node, not only the new ones.** On this BareMetal
+platform the keepalived and CoreDNS static pods render
+`/etc/keepalived/keepalived.conf` and `/etc/coredns/Corefile` from the
+cluster's membership, so each node added or removed rewrites both on
+every node. This is an intended change: once the last node change has
+settled, re-initialise AIDE on every node, one at a time (4.10). Do not
+exclude the two files. They decide where a node sends DNS and which
+address it holds, which is what file integrity is there to watch, and
+they change only when the nodes do (MOC-issues #879). On compliant-dev-infra
+they last changed on 2026-12-03, after the worker replacement.
 
 ## 14. Still open
 
