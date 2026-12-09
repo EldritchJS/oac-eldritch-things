@@ -7,7 +7,7 @@ below was not shown for what the node now runs: rerun
 `test-gpu-memclear.sh` (billable) and update this record.
 
 ```
-TESTED_KERNEL=5.14.0-687.46.1.el9_8.x86_64
+TESTED_KERNEL=5.14.0-687.65.1.el9_8.x86_64
 TESTED_DEVICE=0x2330
 TESTED_RESET_METHOD=flr bus
 TESTED_VBIOS=96.00.DA.00.17
@@ -34,6 +34,13 @@ loaded. Every sampled word on every GPU read zero, every time:
   sampled words per GPU while held, none in the new VM, and 80,896 of
   80,896 written words read back on each GPU.
 
+- 2026-12-09, `HANDOFF=new-vm` with the positive control, on
+  compliant-dev-workload0 (OpenShift 4.22.22, kernel `687.65.1`), same node
+  `a0-88-c2-27-c0-d4`: rerun because the kernel had moved on from the one
+  tested. Identical result: the pattern in 5,111,808 of 5,177,344 sampled
+  words per GPU while held, none in a new VM in a second project, and
+  80,896 of 80,896 written words read back on each GPU.
+
 - 2026-10-28, `HANDOFF=host`: read from the host while no VM held the
   GPUs, memory was already zero, with written values reading back. With
   `HOST_AWAKE=1` the GPUs stayed in D0 throughout, so it is the reset on
@@ -48,13 +55,13 @@ it?", has the detail.
   it, using the methods in `/sys/bus/pci/devices/<gpu>/reset_method` in
   order (function-level reset, then secondary bus reset). Whatever does
   the clearing, the host's reset or the GPU's firmware, sits on that path.
-  The kernel is the reinstalled jetty's (2026-10-28); the earlier runs had
-  `687.50.1` (OpenShift 4.22.16). The reset method was read from u16 on
-  2026-10-26 and not re-read after the reinstall, which kept the same
-  hardware and OpenShift Virtualization 4.22.12.
+  The kernel is compliant-dev-workload0's on 2026-12-09; earlier runs had
+  `687.46.1` (2026-10-28) and `687.50.1` (OpenShift 4.22.16). The reset
+  method was read on 2026-12-09 from both passthrough nodes,
+  `a0-88-c2-27-c0-d4` and `a0-88-c2-27-c2-d4`: `flr bus` on all eight GPUs.
 - **Device.** H100 SXM5 80GB (PCI 10de:2330), on all four GPUs.
 - **VBIOS.** `96.00.DA.00.17`, read by `nvidia-smi` in the guests on
-  2026-10-26 and again on 2026-10-28 (all four GPUs). The
+  2026-10-26, 2026-10-28 and 2026-12-09 (all four GPUs). The
   host has no NVIDIA driver in passthrough mode, so only a guest (or the
   BMC) can read it; `test-gpu-vm.sh` prints it as `vbios=`. Whether it was
   the same on 2026-10-20 is not recorded.
