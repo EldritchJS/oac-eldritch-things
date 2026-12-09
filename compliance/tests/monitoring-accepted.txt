@@ -21,6 +21,13 @@
 # manager. Fixed by oac-apps#302 (the cluster-monitoring label) and #310
 # (letting the scrape through the namespace's own default-deny).
 #
+# Two more are gone as of 2026-12-09: nvidia-gpu-operator nvidia-dcgm-exporter
+# and nvidia-node-status-exporter on compliant-dev-workload0. That cluster runs
+# the GPU Operator in vfio mode, where no exporter pods exist, so the monitors
+# selected nothing. oac-apps#385 turns the DCGM, exporter and node-status
+# components and their ServiceMonitor off in its values (MOC-issues #838), so
+# the configuration no longer claims metrics that are not collected.
+#
 # What replaced them is what the event-based check never saw. Entries below
 # were found by reading the target list in both Prometheus stacks.
 #
@@ -36,8 +43,6 @@ clusters-compliant-dev-workload0/catalog-operator as above, on the other hosted 
 clusters-compliant-dev-workload0/olm-operator as above, on the other hosted control plane
 openshift-image-registry/image-registry the internal registry is managementState=Removed on this hub, so there are no registry pods for the monitor to select. The monitor ships with the operator regardless. Remove this line if a registry is ever enabled here
 openshift-logging/logging-loki-ruler-monitor the LokiStack declares no `rules`, so the operator deploys no ruler pods and the monitor selects nothing. Expected until log-based alerting is configured; pairs with the alerting work on MOC-issues #784
-nvidia-gpu-operator/nvidia-dcgm-exporter compliant-dev-workload0 runs the GPU Operator in sandbox/vfio mode so the GPUs can be passed through to VMs. The ClusterPolicy has dcgmExporter enabled and the Service exists, but no exporter pods are deployed in that mode - there is no host driver to export from - so the Service has no endpoints. GPU metrics are therefore not collected on that cluster although the configuration says they are
-nvidia-gpu-operator/nvidia-node-status-exporter as above, same cluster and same cause
 openshift-cluster-node-tuning-operator/node-tuning-operator hosted cluster: the operator itself runs in the management cluster, so the guest holds only the tuned daemonset. The Service exists with no endpoints
 openshift-cluster-storage-operator/cluster-storage-operator hosted cluster, as above
 openshift-network-operator/network-operator hosted cluster, as above; the guest holds only the iptables-alerter daemonset
