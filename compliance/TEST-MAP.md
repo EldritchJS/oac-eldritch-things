@@ -2,7 +2,7 @@
 
 This lines up the automated checks from the compliance work (#729, #777)
 with the NIST Gap Analysis (2026-11-05, #463) and with the AI UAT Harness
-tests (Ahmed Sanaullah, CCI-MOC `ai-uat-harness`). The aim is one set of
+tests (Ahmed Sanaullah, `asanaullah/ai-uat-harness`; not yet in CCI-MOC). The aim is one set of
 checks for the MOC 1.5 clusters, without two suites testing the same thing.
 
 ## Where the checks live
@@ -10,7 +10,7 @@ checks for the MOC 1.5 clusters, without two suites testing the same thing.
 | Suite | Runs on | What it is |
 |---|---|---|
 | `tests/cluster-acceptance.sh` | Any cluster, hub or hosted | Read-only checks, plus `--functional` (VMs) and `--gpu` |
-| `tests/verify.sh` | jetty only, today | The full T-xx regression net. A hub version is #777 |
+| `tests/verify.sh` | Any standalone cluster or hub (#777) | The full T-xx regression net |
 | `tests/hub-preflight.sh` | A hub, before storage | Secrets, realm, TLS StorageClass |
 | Compliance Operator | Every compliant cluster | `ocp4-moderate` and CIS scans, scan-only (oac-apps #196) |
 | ACS | Every compliant cluster | Image vulnerability and HIPAA 164 policy results |

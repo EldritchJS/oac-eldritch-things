@@ -102,7 +102,7 @@ Details and evidence: [README.md](README.md).
 | | Non-compliant spoke | Compliant spoke |
 |---|---|---|
 | Passthrough | Yes | Yes. Each VM has its own GPU behind the IOMMU |
-| Between tenants | Reuse the GPU | GPU memory is cleared before the next VM can read it: shown on one jetty node (2026-10-26), from a new VM in another project, with a positive control. The acceptance suite flags any passthrough node whose kernel, device, reset method or VBIOS differs from what was tested ([memclear-record.md](memclear-record.md)) |
+| Between tenants | Reuse the GPU | GPU memory is cleared before the next VM can read it: shown on one node (jetty 2026-10-26; again on compliant-dev-workload0 2026-12-09, kernel `687.65.1`), from a new VM in another project, with a positive control. The acceptance suite flags any passthrough node whose kernel, device, reset method or VBIOS differs from what was tested ([memclear-record.md](memclear-record.md)) |
 | MIG-backed vGPU | Yes, with a licence | Within one tenant. Across tenants, it is an argument to make in the SSP |
 | Time-sliced vGPU | Yes, with a licence | Not across tenants: compute and cache are shared |
 | FIPS | — | Passthrough needs no NVIDIA driver on the host. The vGPU manager is a kernel module on a FIPS host: **to verify** |
@@ -154,7 +154,8 @@ In order of what each one unblocks:
 ## Settled
 
 - **GPU memory is cleared between tenants (2026-10-20, 2026-10-26,
-  2026-10-28 after jetty's reinstall).**
+  2026-10-28 after jetty's reinstall, 2026-12-09 on
+  compliant-dev-workload0).**
   Memory written by one VM read as zero, past the driver, after the GPUs
   were handed back: to the same VM, then to a new VM in another project,
   with a positive control (`test-gpu-memclear.sh`; sampled, one node,
