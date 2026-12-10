@@ -118,7 +118,7 @@ this section).
   portal runs against the OS's OpenSSL in FIPS mode. What the scanner objected
   to is that the image's OpenSSL is not on the certified list. We did not
   establish which certificate, if any, covers that OpenSSL build.
-- Login against MOC SSO and any other function were not tested.
+- Sign-in through MOC SSO was tested on 2026-12-10 and works; see below. Other functions were not tested.
 
 ### Plugins
 
@@ -161,8 +161,35 @@ Node runs in FIPS mode against the system OpenSSL. What it lacks:
 What was and was not tested: the hand install on 2026-12-10 checked that the
 operator and portal start, that Node reports `getFips() = 1`, that Node links
 the system OpenSSL (`node_shared_openssl`, `ldd`), and which plugins and native
-modules are present. Login against MOC SSO, plugins beyond the default 23, and
-any real use were not tested.
+modules are present. The checks below, run the same day, add the portal's crypto,
+TLS and sign-in. Plugins beyond the default 23, and any real use, were not
+tested.
+
+**Crypto and TLS inside the portal's Node process** (`getFips() = 1`). Worked:
+SHA-256, HMAC-SHA256, AES-256-GCM, AES-128-CBC, PBKDF2, random bytes, ES256 and
+RS256 signing and verification, and HTTPS to api.github.com,
+registry.access.redhat.com and MOC SSO's OpenID discovery endpoint. Refused by
+FIPS mode, as expected: MD5, RSA 1024-bit keys, Ed25519 and scrypt. Backstage
+never used any of those at startup or at idle. Anything that does use them
+through Node's `crypto` would throw at the moment it runs; the likeliest case is
+git over SSH with an Ed25519 key through `ssh2`, not exercised. The plugin
+dependency `tweetnacl` signs without error because it is pure JavaScript and
+does not touch OpenSSL, whether or not FIPS would allow the algorithm.
+
+**Sign-in.** The guest provider first, then MOC SSO through the OIDC provider
+(a Keycloak client, `moc-keycloak` #79 and #80). Both completed: the portal
+issued a token for the signed-in user, signed with **ES256** (P-256), published
+through its JWKS, and a tampered token was rejected. No log line mentioned FIPS,
+OpenSSL or an unsupported operation. What did not work first time was not
+crypto: Keycloak refused the request because the client lacked the `email`
+scope that Backstage always asks for (`invalid_scope`, fixed in #80), and the
+browser popup failed to hand the result back until the portal used full-page
+redirect sign-in (`auth.enableExperimentalRedirectFlow`). In RHDH 2.1 a plugin is
+switched on with `disabled: false`, not `enabled: true`: the latter quietly left
+the guest plugin off.
+
+So login is no longer an open question. The open gaps are the missing vendor
+claim, the portal image's OpenSSL, and plugin crypto.
 
 What could ameliorate it, in rough order of effort:
 
@@ -193,6 +220,12 @@ andalusia, created by hand and not in git. It was removed the same day: both
 namespaces, the subscription and CSV, the two CRDs, three cluster roles and
 the OLM operator object. A search afterwards found nothing named rhdh,
 backstage or devhub on the cluster.
+
+It was installed a second time later on 2026-12-10, in the same two namespaces,
+for the crypto and sign-in checks above, and removed again the same way, with
+nothing named rhdh or backstage left (namespaces, CRDs, cluster roles). The
+Keycloak client it used, `rhdh-andalusia-test`, was added in `moc-keycloak`
+#79 and #80; removing it is #81, which also destroys its Secrets Manager secret.
 
 ## Already on the accepted list
 
