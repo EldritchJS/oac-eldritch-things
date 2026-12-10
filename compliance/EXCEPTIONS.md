@@ -23,6 +23,7 @@ here, so confirm before quoting it in the SSP.
 
 | Item | Control area | Recorded in | Plan or decision | Issue |
 | --- | --- | --- | --- | --- |
+| Operators run with a cluster-wide `*` ClusterRole: `portworx-operator` (Pure) and `rhacs-operator` (Red Hat) | AC-6 | [PRIVILEGED-WORKLOADS.md](PRIVILEGED-WORKLOADS.md) entries 8 and 9 | Accepted as vendor design. Compensating: egress limited to the API and DNS, only cluster-admins can change their deployments, ACS watches them. Ask Pure for a least-privilege role and re-check both at upgrades | [#769](https://github.com/CCI-MOC/MOC-issues/issues/769) |
 | Shared `kubeadmin` login still exists | AC-2, IA-2 | [nist-dev-infra/RUNBOOK.md](nist-dev-infra/RUNBOOK.md) | Known gap, decided 2026-10-26. Needs SSO cluster-admin groups first (the `cluster-admins` chart) | [#755](https://github.com/CCI-MOC/MOC-issues/issues/755) |
 | Default-deny NetworkPolicies missing in operator-managed namespaces | SC-7 | [tests/networkpolicy-default-deny-accepted.txt](tests/networkpolicy-default-deny-accepted.txt), [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md) 4.14 | Ingress being closed namespace by namespace (oac-apps #308); egress not yet measured | [#756](https://github.com/CCI-MOC/MOC-issues/issues/756) |
 | No cluster-wide egress proxy (`cluster-wide-proxy-set`) | SC-7 | [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md), [nist-dev-infra/README.md](nist-dev-infra/README.md) | None planned | [#771](https://github.com/CCI-MOC/MOC-issues/issues/771) |
