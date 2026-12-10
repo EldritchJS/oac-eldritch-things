@@ -106,10 +106,14 @@ They are not one zone.
    analogue is unclear: plain `workload0` and `andalusia` (the ADR's form, with
    `se-dev` already in the domain), or `se-dev-workload0` and `se-dev-andalusia`
    (prod's form, which puts `se-dev` in the name twice). What were the side
-   effects that moc-aws#101 reverted? Ask tzumainn or Lars before choosing,
-   since the cluster name is its DNS label and cannot be changed without a
-   rebuild. The rest of this plan does not depend on the answer except for the
-   directory and secret names under the hub.
+   effects that moc-aws#101 reverted? Answered by tzumainn: the cluster name
+   is also the key its secrets are expected under, such as
+   `cluster/se-staging-workload0/portworx` (set per cluster in the oac-apps
+   values, e.g. `remoteKey`), so renaming it to `workload0-staging` left those
+   secrets missing. The name therefore has to be one string everywhere: the
+   DNS label, the HostedCluster and ManagedCluster, the oac-apps directory, and
+   the Secrets Manager paths and IAM policies in moc-aws. Choose it once, before
+   anything is created; ask tzumainn or Lars which form they want.
 7. **Still open: the ADR's examples.** The ADR still shows
    `workload0-staging.se`, which prod no longer uses. Worth telling Lars, so
    the ADR matches what was built.
@@ -128,11 +132,14 @@ They are not one zone.
    `se-dev.massopen.cloud`.
 2. **moc-keycloak.** New redirect URIs and client IDs for the OpenShift OIDC
    client and the Quay client (`client_quay.tf`, `main.tf`).
-3. **Secrets Manager.** `cluster/compliant-dev-infra/*` becomes
-   `cluster/se-dev-hub/*`, and the hosted clusters' secrets
-   `cluster/se-dev-hub/hostedcluster/<cluster>/...`, as prod's. These cover
-   keycloak-oidc, keycloak-oidc-quay, pure-cosi, portworx, nfs-tls-ca, sshkey and
-   the kubeadmin secrets. The ExternalSecrets that read them change with them.
+3. **Secrets Manager.** Three families, each keyed by a cluster name:
+   `cluster/compliant-dev-infra/*` becomes `cluster/se-dev-hub/*`; each hosted
+   cluster's own secrets `cluster/compliant-dev-workload0/*` (portworx,
+   pure-cosi, nfs-tls-ca and the like) become `cluster/<cluster>/*`; and the
+   hub's copies of a hosted cluster's access, which `charts/hosted-cluster`
+   writes and reads, become `cluster/se-dev-hub/hostedcluster/<cluster>/*`
+   (kubeadmin, keycloak-oidc). The `remoteKey`s in the oac-apps values and
+   the ExternalSecrets change with them.
 4. **oac-apps, merged before the rebuild.** Rename `values/compliant-dev-infra`
    to `values/se-dev-hub`, its hosted-cluster directories to
    `values/se-dev-hub/<cluster>`, and `hosted-clusters/compliant-dev-infra` to
