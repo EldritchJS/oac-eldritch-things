@@ -52,7 +52,7 @@ policy, and we have not stated one.
 
 ## Decisions needed, and what each would take
 
-1. **A retention period.** Yours and the SSP's to set. Nothing here proposes a number.
+1. **A retention period.** Decided 2026-12-10: 13 days. The operator already keeps the last 10 nightly runs on the cluster, so the archive in item 2 is what carries the longer period.
 2. **An archive.** The simplest mechanism is a CronJob that copies each night's
    ARF and the ComplianceCheckResults to an S3 bucket on the FlashBlade, with
    that bucket included in the off-site copies already tracked in
