@@ -465,7 +465,7 @@ Red Hat's container catalog, tag `3.1.1` to match the operator):
 |---|---|
 | RHTAS: operator, `fulcio`, `rekor-server`, `trillian-logserver`, `trillian-logsigner`, `certificate-transparency`, `timestamp-authority`, `rhtas-console`, `tufcli-init` | **All pass** |
 | `rhdh-rhel10-operator` | Pass |
-| `rhdh-hub-rhel10` (the portal itself) | **Fail**: no FIPS-certified OpenSSL in the image (most likely Node.js's bundled one); its Go binary has the FIPS module compiled in but not turned on |
+| `rhdh-hub-rhel10` (the portal itself) | **Fail**: no FIPS-certified OpenSSL in the image (not Node.js's own: checked 2026-12-10, its Node links the system OpenSSL; see [the status doc](operator-fips-compliant-dev-2026-12-10.md#developer-hub-run-on-andalusia-2026-12-10)); its Go binary has the FIPS module compiled in but not turned on |
 | `rhel10/postgresql-18` (RHDH's database) | Pass |
 | `rhtpa-rhel10-operator` | Inconclusive: `/manager: invalid semantic version` (the scanner could not read its Go version) |
 | `rhtpa-rhel10:3.1.1` (`trustd`, the RHTPA server) | **Fail**: Rust binary with bundled crypto (aws-lc, ring), not a FIPS-certified module |

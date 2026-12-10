@@ -100,6 +100,57 @@ bring its own Keycloak (RHBK, flagged `false`), a second Argo CD and ACS; we
 install operators directly instead. These scans were on RHDH 2.1.0 and RHTPA
 3.1.1 and have not been rerun.
 
+## Developer Hub, run on andalusia (2026-12-10)
+
+A short hand install on andalusia (FIPS, kernel `fips_enabled=1`) to see
+whether RHDH behaves like Grafana: it runs. Removed afterwards (see the end of
+this section).
+
+- The operator `rhdh-operator.v2.1.0` (channel `fast-2.1`, flagged `false`)
+  installed from the default catalog, and a default `Backstage` instance came
+  up: the portal pod 2/2 Running, all plugins initialised, its Postgres
+  (`rhel10/postgresql-18`) running.
+- Inside the portal container, Node v24.21.0 reports `getFips() = 1` on OpenSSL
+  3.5.8, and Node links the **system** OpenSSL (`node_shared_openssl` is true;
+  `libcrypto.so.3` and `libssl.so.3` from `/lib64`). So the earlier suggestion
+  that the scan failure was Node's bundled OpenSSL was wrong for 2.1.0: the
+  portal runs against the OS's OpenSSL in FIPS mode. What the scanner objected
+  to is that the image's OpenSSL is not on the certified list. We did not
+  establish which certificate, if any, covers that OpenSSL build.
+- Login against MOC SSO and any other function were not tested.
+
+### Plugins
+
+The default instance loaded 23 dynamic plugins.
+
+- No plugin ships `libcrypto` or `libssl`. The only native modules in the
+  plugins are two Skia canvas binaries (graphics) in the intelligent-assistant
+  plugin.
+- Plugins run in Node's process, so anything using Node's `crypto` gets the
+  system OpenSSL in FIPS mode.
+- Some plugin dependencies implement crypto in JavaScript, outside any FIPS
+  module: the techdocs backend carries `tweetnacl`, `bcrypt-pbkdf` and `ssh2`
+  (git over SSH). Whether that matters depends on the code paths in use; we did
+  not trace them.
+- check-payload inspects binaries, so JavaScript plugins are invisible to our
+  scan. This was an inspection, not a scan.
+- The portal logged "Installation feature is disabled under
+  `extensions.installation.enabled`": users cannot install plugins from the UI,
+  so plugins come only from the Backstage configuration.
+- The plugins were pulled from `registry.access.redhat.com` at startup.
+
+What this suggests, not decided: a curated list of approved plugins, as with
+operators. Each entry would be a Red Hat plugin image pinned by digest, reviewed
+for native binaries, bundled crypto libraries and JavaScript crypto on active
+code paths (CM-7, CM-11), served from our own registry rather than at startup
+from the Red Hat registry (#848). The default set is a starting point; anything
+added later can carry different dependencies.
+
+Cleanup: the test lives in the `rhdh-operator` and `rhdh-test` namespaces on
+andalusia, created by hand and not in git. Until it is removed, the new
+namespaces have no default-deny NetworkPolicy and will add failures to
+andalusia's scan.
+
 ## Already on the accepted list
 
 [operator-fips-accepted.txt](operator-fips-accepted.txt): cluster-observability-operator,
