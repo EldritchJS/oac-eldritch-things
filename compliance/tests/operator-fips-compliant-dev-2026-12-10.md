@@ -22,11 +22,36 @@ inventory, "What the flag means"). Every other installed operator is flagged
 group-sync-operator does not run on compliant clusters. The Grafana operator
 was removed on 2026-11-10.
 
+## How the images were checked
+
+The scanner is Red Hat's [check-payload](https://github.com/openshift/check-payload),
+the tool Red Hat runs on OpenShift's own release images. It inspects the
+binaries in an image: whether each Go binary is built to use a FIPS module
+(CGO enabled, or Go's own FIPS module turned on), and whether the image's
+OpenSSL is the certified one. A pass means the image is built for FIPS. It
+does not by itself mean the operator is validated or supported in FIPS mode.
+
+[fips-image-scan.sh](fips-image-scan.sh) is ours, not Red Hat's: a wrapper
+written in this repo on 2026-11-05. For each run it creates a throwaway
+project on the cluster, starts a pod under `restricted-v2` (no root, no
+podman), builds `check-payload` and `crane` from source inside it, unpacks
+each image with `crane`, runs `check-payload scan local`, prints the report,
+and deletes the project. It never runs on a laptop and changes the cluster
+only by creating and deleting that project. For images on `registry.redhat.io`
+and `registry.connect.redhat.com`, `FIPS_SCAN_PULL_SECRET=1` copies the
+cluster's pull secret into the project for the run; it goes when the project
+is deleted.
+
+The scanner is shown to tell builds apart: `--control` builds one small Go
+program three ways, and Red Hat's Go and upstream Go with Go's FIPS module on
+both pass, while plain upstream Go fails
+([results](operator-fips-inventory.md#what-the-images-contain-2026-11-05)).
+
 ## Image scans, 2026-12-10
 
-Run on the hub with [fips-image-scan.sh](fips-image-scan.sh) (Red Hat's
-`check-payload`, in throwaway projects that were deleted afterwards). Images
-are the ones running on the cluster.
+Run on the hub, as two scans (one with the pull secret for the Red Hat
+registries, one for public images), on the images running on the cluster
+that day.
 
 | Image | Result |
 | --- | --- |
