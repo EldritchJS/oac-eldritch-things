@@ -57,7 +57,13 @@ policy, and we have not stated one.
    ARF and the ComplianceCheckResults to an S3 bucket on the FlashBlade, with
    that bucket included in the off-site copies already tracked in
    [#818](https://github.com/CCI-MOC/MOC-issues/issues/818) and
-   [#782](https://github.com/CCI-MOC/MOC-issues/issues/782). Not built.
+   [#782](https://github.com/CCI-MOC/MOC-issues/issues/782). Built:
+   `charts/compliance-results-archive` (oac-apps #398, merged
+   2026-12-10) copies the results to a bucket at 02:30 UTC and deletes
+   what is older than 13 days; tested by hand on compliant-dev-infra. It
+   deploys nothing until the chart is on the hub's component list
+   (oac-apps #400, in review), and no scheduled run has been watched yet.
+   It has no alert if the job fails.
 3. **ACS scan configurations for the tailored profiles**, one per cluster type,
    so the one view shows the numbers we actually report. These are changes to
    Central's configuration, which is not in git, so they would be undone by a

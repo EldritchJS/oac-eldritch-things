@@ -286,11 +286,29 @@ following:
 
 A person reviews and merges it. ArgoCD then rolls it out, and the next scan
 confirms. The only manual step left is the approval, and an assessor can
-see it in the PR history. This is not written yet. It needs:
+see it in the PR history. The script side is written (oac-apps #399); the
+schedule is not. What exists:
 
-- a way to read results from every cluster (below);
 - `scripts/export-remediations.py --all`, which exports remediations that
-  were not applied (BUILD.md Part 1 step 6; oac-apps #214).
+  were not applied (BUILD.md Part 1 step 6; oac-apps #214). With
+  `--changes-only` it writes only the files that are new or whose contents
+  differ and prints `added` or `changed` per file. A hub's workers pass
+  most rules, so their scan has far fewer remediations than the masters'
+  (1 against 187 on compliant-dev-infra); that is accepted as long as what
+  both have is identical, and a real difference still stops the export.
+- `scripts/open-remediation-pr.sh`, which runs that on a fresh clone of
+  oac-apps against the cluster `KUBECONFIG` points at and opens a PR that
+  lists the files, or says there is nothing to do. Checked on
+  compliant-dev-infra (its 193 remediations match the committed files) and
+  with a planted changed rule and a planted new one.
+
+What it still needs:
+
+- somewhere to run it, with cluster read access, `oc`, `git`, `gh` and
+  PyYAML (the release cli image has no `gh` or PyYAML, so an in-cluster
+  CronJob needs an image of ours);
+- a GitHub token that can push a branch and open PRs;
+- a way to read results from every cluster (below).
 
 **Possible later: pre-approved in-cluster fixes.** A short, reviewed list
 of low-risk remediations that are not node-level could be enforced by ACM

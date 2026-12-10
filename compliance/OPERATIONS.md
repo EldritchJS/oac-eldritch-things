@@ -98,10 +98,16 @@ Each of these is needed to run a compliant hub day to day.
   §2). Without it, every "nobody is alerted" in §1 is a daily check by a
   person.
 - **Scan results from every cluster in one place.** ACS or ACM
-  governance, not chosen ([HUB-SPOKE.md](HUB-SPOKE.md) §5). Raw results
-  (ARF) also have to be archived per cluster as evidence; how is open.
-- **A bot that opens remediation PRs**, and the option for
-  `export-remediations.py` that it needs ([HUB-SPOKE.md](HUB-SPOKE.md) §5).
+  governance, not chosen ([HUB-SPOKE.md](HUB-SPOKE.md) §5). The archive of
+  raw results (ARF) exists (oac-apps #398, 13 days, in
+  [SCAN-RESULTS.md](SCAN-RESULTS.md)) but runs on no cluster until #400
+  puts it on the hub's component list; ACS scan configurations for the
+  tailored profiles are still to do.
+- **A scheduled bot that opens remediation PRs.** The script side is done
+  (`export-remediations.py --changes-only` and
+  `scripts/open-remediation-pr.sh`, oac-apps #399;
+  [HUB-SPOKE.md](HUB-SPOKE.md) §5). It still needs somewhere to run, with
+  cluster read access and a GitHub token.
 - **A written break-glass procedure** for incidents.
 - **`verify.sh` for a hub** ([BUILD.md](BUILD.md) Part 1 §7).
 - **Agreed cadences:** the *[decide]* items in [PATCHING.md](PATCHING.md),
