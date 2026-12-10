@@ -147,6 +147,47 @@ code paths (CM-7, CM-11), served from our own registry rather than at startup
 from the Red Hat registry (#848). The default set is a starting point; anything
 added later can carry different dependencies.
 
+### What RHDH lacks, how we know, and what could help
+
+What works: RHDH 2.1.0 starts and runs on a FIPS cluster, and the portal's
+Node runs in FIPS mode against the system OpenSSL. What it lacks:
+
+| Gap | How we determined it | Status |
+| --- | --- | --- |
+| **No vendor FIPS claim.** The operator's CSV says `fips-compliant: false`. | Read from the catalog CSVs on andalusia on 2026-11-16: false on every channel, 1.1 to 2.1. Read again from the installed `rhdh-operator.v2.1.0` on 2026-12-10. | Red Hat makes no claim that RHDH is supported under FIPS. We have not asked, and have found no statement either way. |
+| **The portal image's OpenSSL is not on the certified list.** `rhdh-hub-rhel10` fails check-payload ("no FIPS-certified OpenSSL in the image"); the Go binary in it has the FIPS module compiled in but not turned on. | check-payload run with `fips-image-scan.sh` on the images in the operator's `relatedImages`, on 2026-11-16 (RHDH 2.1.0). The operator image and the RHDH Postgres image pass. | Not rescanned on 2026-12-10. What the scanner objected to is that the image's OpenSSL is not a certified build; which certificate, if any, covers it was not established. |
+| **Plugin crypto is not assessed.** Some plugin dependencies implement crypto in JavaScript (`tweetnacl`, `bcrypt-pbkdf`, `ssh2` in techdocs), outside any FIPS module. | Inspection of the 23 plugins in a running instance on 2026-12-10: no bundled `libcrypto` or `libssl`, only two graphics `.node` files, JavaScript crypto packages found by name. check-payload cannot see JavaScript. | Which code paths are active was not traced. |
+
+What was and was not tested: the hand install on 2026-12-10 checked that the
+operator and portal start, that Node reports `getFips() = 1`, that Node links
+the system OpenSSL (`node_shared_openssl`, `ldd`), and which plugins and native
+modules are present. Login against MOC SSO, plugins beyond the default 23, and
+any real use were not tested.
+
+What could ameliorate it, in rough order of effort:
+
+1. **Ask Red Hat** whether RHDH is supported under FIPS and whether the CSV flag
+   is planned to change. This is the cheapest step and the only way to turn the
+   missing claim into a statement.
+2. **Establish what covers the portal image's OpenSSL.** If it is the RHEL
+   build whose validation is in process, as on our nodes, the scan objection may
+   come down to certificate currency, which we already record for the nodes. If
+   it is something else, that is a different answer.
+3. **Curate plugins.** Approved plugins only, each a Red Hat plugin image pinned
+   by digest, reviewed for native binaries, bundled crypto and JavaScript crypto
+   on active code paths, and served from our own registry instead of the Red Hat
+   registry at startup (#848). Keep `extensions.installation.enabled` off, which
+   is the default, so plugins cannot be added from the UI. Prefer HTTPS to SSH
+   for git access so `ssh2` is not on the active path.
+4. **Keep a runtime check.** Assert `getFips() = 1` in the portal container as
+   part of any RHDH deployment, so a build that stops running in FIPS mode is
+   noticed.
+5. **Record a decision if it is kept.** Add `rhdh-operator` to
+   `operator-fips-accepted.txt` with the reason, and a POA&M item: does it
+   handle CUI or PHI, and does its crypto protect that data? ([the options](operator-fips-inventory.md#deciding-each-one).)
+6. **Leave it out.** Signing is covered by RHTAS with Pipelines and Enterprise
+   Contract, so nothing depends on RHDH. This is the current position.
+
 Cleanup: the test lived in the `rhdh-operator` and `rhdh-test` namespaces on
 andalusia, created by hand and not in git. It was removed the same day: both
 namespaces, the subscription and CSV, the two CRDs, three cluster roles and
