@@ -9,7 +9,7 @@ results; the second is how long evidence is kept (AU-11).
 Central on the hub (RHACS 5.0.0) has all three clusters registered. As of
 2026-12-10 it has two scan configurations and 848 check results. On 2026-11-30
 it had none, so the "mechanism exists, unexercised" position in the issue is out
-of date.
+of date. computate created the scan configurations (the second on 2026-12-10).
 
 | Scan configuration | Profiles | Clusters | Schedule (UTC) | Results |
 | --- | --- | --- | --- | --- |
