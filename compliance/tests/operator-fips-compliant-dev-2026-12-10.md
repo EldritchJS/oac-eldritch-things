@@ -17,7 +17,7 @@ inventory, "What the flag means"). Every other installed operator is flagged
 | Portworx 26.5.0 | false | false | n/a | Fails: not CGO_ENABLED | No. Vendor gap; Pure's FIPS PX-CSI is tentatively 1H2027 |
 | NVIDIA GPU Operator 26.7.3 | n/a | false | false | Fails: not CGO_ENABLED; device plugin missing FIPS symbols | Not with the public images. NVIDIA's FIPS builds need NVIDIA AI Enterprise, which MOC does not have |
 | patch-operator 0.1.11 | none | none | n/a | Failed on 2026-11-05 (missing symbols); not rescanned | No. To be replaced with ACM policies |
-| packageserver | none | n/a | n/a | not scanned | Part of OLM, covered by the platform |
+| packageserver | none | n/a | n/a | Yes, 2026-12-10: OLM's release-payload image (shared with `olm-operator` and `catalog-operator`). All binaries pass except `/usr/bin/cpb` (go binary is not CGO_ENABLED) | Part of OLM, shipped with OpenShift; no catalog flag to set. One helper binary fails our scan; Red Hat's own release check may except it, which we cannot see |
 
 group-sync-operator does not run on compliant clusters. The Grafana operator
 was removed on 2026-11-10.
@@ -67,6 +67,7 @@ that day.
 | Portworx `px-pure-csi-attacher` 26.2.0 | Fail: not CGO_ENABLED |
 | NVIDIA `gpu-operator` v26.7.3 (`gpu-operator`, `nvidia-validator`, `manage-crds`, `cleanup-gpuclusters`) | Fail: not CGO_ENABLED; busybox is not dynamically linked |
 | NVIDIA `kubevirt-gpu-device-plugin` v1.6.1 | Fail: missing required symbols |
+| OLM (`ocp-v4.0-art-dev@sha256:4f19bd32…`: packageserver, olm-operator, catalog-operator) | All binaries pass except `/usr/bin/cpb`: go binary is not CGO_ENABLED |
 | MOC `pure-cosi` v0.2.0 | Pass (the 2026-11-05 OpenSSL failure is fixed) |
 | MOC `cosi-sidecar` v0.2.0 | Pass (note: FIPS module compiled in, no build-time `fips140` default) |
 | MOC `cosi-controller` v0.2.0 | Pass (same note) |
