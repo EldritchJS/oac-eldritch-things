@@ -205,7 +205,7 @@ As of 2026-12-03, on `compliant-dev-infra`, the hub:
 | Trusted Artifact Signer | `Securesign/securesign` Ready; Fulcio, Rekor, Trillian, CTlog, TUF, console. `rhtas-operator.v1.5.1` |
 | Quay | `moc-quay` v5.0.0, `registry.apps.compliant-dev-infra...` |
 | OpenShift Pipelines | `openshift-pipelines-operator-rh.v1.24.4` |
-| RHTPA, RHDH | not installed; both flagged `fips-compliant: false` and both fail the image scan (see the table above), and T-18 would reject them without a recorded decision. Neither is needed for signing |
+| RHTPA, RHDH | not installed; both flagged `fips-compliant: false` and both fail the image scan (see the table above), and T-18 would reject them without a recorded decision. Neither is needed for signing. RHDH was installed by hand on andalusia on 2026-12-10 and removed again: it ran in FIPS mode on the system OpenSSL, and sign-in through MOC SSO worked ([results](tests/operator-fips-compliant-dev-2026-12-10.md)); RHTPA was not tried |
 
 And, since later the same day, a second instance on
 `compliant-dev-workload0`, the spoke: its own Trusted Artifact Signer with
@@ -452,7 +452,7 @@ Each becomes an item in the SSP or a POA&M entry.
 | Item | Control | Plan |
 |---|---|---|
 | RHTPA server not a FIPS build | SC-13 | Ask Red Hat for plans; POA&M, or leave RHTPA out until fixed |
-| RHDH portal not a FIPS build | SC-13 | Same; or leave RHDH out (not needed for signing) |
+| RHDH portal's OpenSSL not on the certified list (it fails the image scan) | SC-13 | Same; or leave RHDH out (not needed for signing). The portal itself ran in FIPS mode and signed users in through MOC SSO when tried on 2026-12-10, so the gap is the missing vendor claim and plugin crypto, not a failure to run ([results](tests/operator-fips-compliant-dev-2026-12-10.md)) |
 | RHTPA operator scan inconclusive | SC-13 | Ask Red Hat; rescan with a newer check-payload |
 | Enterprise Contract images not scanned | SC-13 | Scan the task images during Track 1 |
 | One identity provider | AC-2, IA-2 | mocsso for everything; no second Keycloak |
