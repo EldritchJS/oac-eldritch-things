@@ -4,37 +4,65 @@ Scope: the compliant-dev hub (`compliant-dev-infra`), `compliant-dev-workload0`
 and `andalusia`. Nothing else.
 
 The naming and DNS layout is set by the ADR in CCI-MOC/ops-docs#71
-("Standardizing domain resource records for OpenShift clusters"). It is still
-open. This plan follows the ADR as written at head `86b6eef` (2026-12-09) and
-has to be re-checked against whatever merges. "se" stands for secure enclave.
+("Standardizing domain resource records for OpenShift clusters"), still open
+at head `86b6eef` (2026-12-09), and by how the `se` (prod) environment was
+actually built from it: `se-prod-hub`, `se-core` and `se-staging-workload0`,
+read on 2026-12-10 from the clusters, moc-aws main (`1f8e893`) and moc-dns
+main. Where the two differ, this plan follows what prod did, because se-dev
+should look like it. "se" stands for secure enclave.
+
+This builds se-dev, not prod. Prod is the pattern for names and DNS structure
+only: its hardware, hub-and-staging layout, timeline and disk-encryption plans
+do not carry over.
+
+## What prod looks like
+
+| | Prod (`se`) |
+| --- | --- |
+| Environment zone | `se.massopen.cloud`, in moc-aws; delegated by static NS records in moc-dns's `massopen.cloud` zone file |
+| Two more zones, delegated from it | `hcp.hub.se.massopen.cloud`, `hcp-int.hub.se.massopen.cloud` (where external-dns and the hub's HCP wildcards write) |
+| Hub | installed as `hub`: API `api.hub.se...`, `api-int.hub.se...`, apps `*.apps.hub.se...`; repo directory `se-prod-hub`; Secrets Manager `cluster/se-prod-hub/...` |
+| Standalone cluster | installed as `core`: `api.core.se...`, `*.apps.core.se...`; directory and secrets `se-core` |
+| Hosted cluster | HostedCluster and ManagedCluster named `se-staging-workload0`, base domain `se.massopen.cloud`, so its domain is `se-staging-workload0.se.massopen.cloud`; directory `values/se-prod-hub/se-staging-workload0`; secrets `cluster/se-prod-hub/hostedcluster/se-staging-workload0/` |
+
+So the cluster's own name becomes its DNS label: the hub and `core` are named
+for their role and sit directly under the environment, and a hosted cluster is
+named `<environment>-<role>-<name>`.
+
+The ADR's own example, `workload0-staging.se.massopen.cloud`, was tried and
+reverted: moc-aws#101 (2026-12-10, "Reverting to old naming convention due to
+unintended side-effects") renamed `workload0-staging` to `se-staging-workload0`.
+The PR does not say what the side effects were.
 
 ## Roles, so the names survive the rename
 
 | Role | Today | After |
 | --- | --- | --- |
-| Hub cluster | `compliant-dev-infra` | `hub` |
-| Hypervisor cluster (also a hosted cluster) | `compliant-dev-workload0` | `workload0` |
-| Hosted cluster | `andalusia` | `andalusia` |
+| Hub cluster | `compliant-dev-infra` | installed as `hub`; repo directory and secrets `se-dev-hub` |
+| Hypervisor cluster (also a hosted cluster) | `compliant-dev-workload0` | `workload0` or `se-dev-workload0` (question 6) |
+| Hosted cluster | `andalusia` | `andalusia` or `se-dev-andalusia` (question 6) |
 
-The environment is `se-dev`. Its base domain is `se-dev.massopen.cloud`: one
-hosted zone for the whole environment, with every record managed through the
-OpenTofu configuration in moc-aws and none through moc-dns.
+The environment is `se-dev`; its base domain is `se-dev.massopen.cloud`, as
+`se` is for prod. Records in the environment zone are managed through the
+OpenTofu configuration in moc-aws. The delegation to it is a set of static
+NS records in moc-dns, as for `se`.
 
-## Target records (from the ADR)
+## Target records
 
-Hub, base domain `hub.se-dev.massopen.cloud`:
+Hub, base domain `hub.se-dev.massopen.cloud` (every one of these exists for
+`hub.se` today, and so does `api-int`):
 
 | Record | Today |
 | --- | --- |
 | `api.hub.se-dev.massopen.cloud` | `api.compliant-dev-infra.nist.int.massopen.cloud` |
-| `api-int.hub.se-dev.massopen.cloud` (see question 1) | `api-int.compliant-dev-infra.nist.int...` |
+| `api-int.hub.se-dev.massopen.cloud` | `api-int.compliant-dev-infra.nist.int...` |
 | `*.apps.hub.se-dev.massopen.cloud` | `*.apps.compliant-dev-infra.nist.int...` |
-| `s3.hub.se-dev.massopen.cloud` | `s3.compliant-dev-infra.nist.int...` (ClusterIP, resolves only in-cluster) |
+| `s3.hub.se-dev.massopen.cloud` | `s3.compliant-dev-infra.nist.int...` (ClusterIP, resolves only in-cluster; prod uses `172.30.0.53`) |
 | `*.hcp.hub.se-dev.massopen.cloud` | zone `hcp.nist.int.massopen.cloud` |
 | `*.hcp-int.hub.se-dev.massopen.cloud` | zone `hcp-int.nist.int.massopen.cloud` |
 
-Each hosted cluster (`workload0`, `andalusia`), base domain
-`<cluster>.se-dev.massopen.cloud`:
+Each hosted cluster, domain `<cluster>.se-dev.massopen.cloud` (the cluster name
+is the label; question 6):
 
 | Record | Today (workload0) |
 | --- | --- |
@@ -43,61 +71,81 @@ Each hosted cluster (`workload0`, `andalusia`), base domain
 | `*.apps.<cluster>.se-dev.massopen.cloud` | `*.apps.compliant-dev-workload0.hcp.nist.int...` |
 | `s3.<cluster>.se-dev.massopen.cloud` | `s3.compliant-dev-workload0.hcp.nist.int...` |
 
-Names the hub resolves for each hosted cluster, through the hub's wildcards:
+Names the hub resolves for each hosted cluster, through its HCP wildcards:
+`oauth-<cluster>`, `konnectivity-<cluster>` and `ignition-<cluster>` (or
+`ignition-server.<cluster>`; both resolve) under `hcp.hub.se-dev...` and
+`hcp-int.hub.se-dev...`. A hosted cluster's kubeconfig still points at
+HyperShift's own `api-internal-<cluster>.hcp-int.hub...` name, as
+`se-staging-workload0`'s does, so those wildcards stay in use.
 
-- `oauth-<cluster>.hcp.hub.se-dev.massopen.cloud`
-- `konnectivity-<cluster>.hcp-int.hub.se-dev.massopen.cloud`
-- the ignition-server name (see question 2)
+The three zones per environment today (`nist.int`, `hcp.nist.int`,
+`hcp-int.nist.int`) become three again, as in prod: `se-dev.massopen.cloud`,
+`hcp.hub.se-dev.massopen.cloud` and `hcp-int.hub.se-dev.massopen.cloud`.
+They are not one zone.
 
-The three separate zones per environment today (`nist.int`, `hcp.nist.int`,
-`hcp-int.nist.int`) collapse into the single `se-dev` zone.
+## Questions, and what prod answers
 
-## Questions for Lars before anything is built
-
-1. **Hub `api-int`.** The ADR's "hub also needs" table lists
-   `api-int.<cluster>.<domain>`, but the "Hub clusters" record list omits it.
-   Hosted clusters reach the hub through it, so the expected name is
-   `api-int.hub.se-dev.massopen.cloud`.
-2. **ignition-server name.** The "need" section has `ignition-server-<cluster>`
-   (hyphen); the standard has `ignition-server.<cluster>.hcp-int.hub...` (dot).
-   HyperShift generates the hyphen form.
-3. **S3 endpoint.** The "need" table says `s3.apps.<cluster>`; the standard says
-   `s3.hub...` and `s3.<cluster>...`. The review thread settled on the standard;
-   noted here so it is not built the other way.
-4. **external-dns operator.** Today it writes each hosted cluster's records into
-   the hcp zones. The ADR derives all records from IP inputs in a moc-aws module
-   and says management mechanisms cannot be mixed. Does the operator stop
-   creating records for this environment?
-5. **Delegation.** `se-dev.massopen.cloud` needs NS delegation from
-   `massopen.cloud`, which is in moc-dns. Moving that zone to moc-aws, or using a
-   different parent domain, is the ADR's own open question.
+1. **Hub `api-int`.** Answered by prod: `api-int.hub.se...` exists, pointing at
+   the hub's API address. Use `api-int.hub.se-dev.massopen.cloud`.
+2. **ignition-server name.** Answered by prod: the `*.hcp-int.hub.se...` wildcard
+   resolves every form, so HyperShift's hyphen name works without a record per
+   cluster.
+3. **S3 endpoint.** Answered by prod: `s3.hub.se...` is a record in the
+   environment zone pointing at the in-cluster address; `s3.core.se...` has no
+   record.
+4. **external-dns.** Answered by prod: it keeps running. It writes into the
+   delegated `hcp.hub.se...` zone (moc-aws#102 and #103), while the
+   environment zone's records are OpenTofu. The ADR's rule against mixing
+   mechanisms holds because each zone has one.
+5. **Delegation.** Answered by prod: static NS records in moc-dns's
+   `massopen.cloud` zone file (`se.massopen.cloud`, four records). se-dev needs
+   the same, a PR to moc-dns with its approvals.
+6. **Still open: hosted cluster names.** Prod's names are
+   `<environment>-<role>-<name>`, where the role (`staging`) is a cluster
+   inside the `se` environment. se-dev is the environment itself, so the
+   analogue is unclear: plain `workload0` and `andalusia` (the ADR's form, with
+   `se-dev` already in the domain), or `se-dev-workload0` and `se-dev-andalusia`
+   (prod's form, which puts `se-dev` in the name twice). What were the side
+   effects that moc-aws#101 reverted? Ask tzumainn or Lars before choosing,
+   since the cluster name is its DNS label and cannot be changed without a
+   rebuild. The rest of this plan does not depend on the answer except for the
+   directory and secret names under the hub.
+7. **Still open: the ADR's examples.** The ADR still shows
+   `workload0-staging.se`, which prod no longer uses. Worth telling Lars, so
+   the ADR matches what was built.
 
 ## Phases
 
-0. **Decisions.** ADR merged or its final form known; answers to the five
-   questions; whether the oac-apps values directory is `se-dev-hub` (following
-   `se-prod-hub`); path A or B below.
-1. **moc-aws and moc-dns.** The `se-dev` zone and its delegation; the records
-   above through a module taking IPs as inputs; per-cluster cert-manager and
-   external-dns policies, IAM users and the hosted-cluster OIDC roles re-derived
-   for the new names (`main.tf`, `cert-manager-policies.tf`,
-   `external-dns-policies.tf`, `iam-users.tf`, `hosted-zones.tf`).
+0. **Decisions.** Answer question 6 and see whether the ADR changes. The oac-apps
+   directory is `se-dev-hub`, as `se-prod-hub` (decided by prod's example); path
+   A or B below.
+1. **moc-aws and moc-dns, modelled on prod's PRs** (moc-aws #90, #98, #101 to
+   #103). Three zones in `hosted-zones.tf`; the hub's records, the delegation
+   records for the two HCP zones and the `s3` record; the hub's cert-manager and
+   external-dns policies and IAM users (`cert-manager-policies.tf`,
+   `external-dns-policies.tf`, `iam-users.tf`), and the hosted-cluster OIDC
+   roles, for the new names. In moc-dns, the NS records for
+   `se-dev.massopen.cloud`.
 2. **moc-keycloak.** New redirect URIs and client IDs for the OpenShift OIDC
    client and the Quay client (`client_quay.tf`, `main.tf`).
-3. **Secrets Manager.** `cluster/compliant-dev-infra/*` and
-   `cluster/compliant-dev-workload0/*` (keycloak-oidc, keycloak-oidc-quay,
-   pure-cosi, portworx, nfs-tls-ca, sshkey, hostedcluster/...) move to the new
-   cluster names, and the ExternalSecrets that read them change with them.
+3. **Secrets Manager.** `cluster/compliant-dev-infra/*` becomes
+   `cluster/se-dev-hub/*`, and the hosted clusters' secrets
+   `cluster/se-dev-hub/hostedcluster/<cluster>/...`, as prod's. These cover
+   keycloak-oidc, keycloak-oidc-quay, pure-cosi, portworx, nfs-tls-ca, sshkey and
+   the kubeadmin secrets. The ExternalSecrets that read them change with them.
 4. **oac-apps, merged before the rebuild.** Rename `values/compliant-dev-infra`
-   and its subdirectories; update the applicationset test fixtures and the charts
-   that hardcode names: etcd-backup, pure-cosi, user-projects, platform-hardening,
-   quay, portworx and `scripts/check_alert_routing.py`. About 74 files and 185
-   references.
+   to `values/se-dev-hub`, its hosted-cluster directories to
+   `values/se-dev-hub/<cluster>`, and `hosted-clusters/compliant-dev-infra` to
+   `hosted-clusters/se-dev-hub`; update the applicationset test fixtures and the
+   charts that hardcode names: etcd-backup, pure-cosi, user-projects,
+   platform-hardening, quay, portworx and `scripts/check_alert_routing.py`.
+   About 74 files and 185 references.
 5. **Rebuild.** See below.
 6. **Afterwards.** The 27 files under `compliance/` (runbooks, TEST-MAP,
    baseline files `baseline-compliant-dev-*`), the harness inventory, local
-   kubeconfig names, the harness `clusters/*.yml`, ACS cluster names, the IS&T
-   deck and the cluster diagram.
+   kubeconfig names (`~/kubeadmin-se-dev-hub` and so on, as `~/kubeadmin-se-prod-hub`),
+   the harness `clusters/*.yml`, ACS cluster names, the IS&T deck and the cluster
+   diagram.
 
 ## The rebuild
 
