@@ -146,10 +146,11 @@ code paths (CM-7, CM-11), served from our own registry rather than at startup
 from the Red Hat registry (#848). The default set is a starting point; anything
 added later can carry different dependencies.
 
-Cleanup: the test lives in the `rhdh-operator` and `rhdh-test` namespaces on
-andalusia, created by hand and not in git. Until it is removed, the new
-namespaces have no default-deny NetworkPolicy and will add failures to
-andalusia's scan.
+Cleanup: the test lived in the `rhdh-operator` and `rhdh-test` namespaces on
+andalusia, created by hand and not in git. It was removed the same day: both
+namespaces, the subscription and CSV, the two CRDs, three cluster roles and
+the OLM operator object. A search afterwards found nothing named rhdh,
+backstage or devhub on the cluster.
 
 ## Already on the accepted list
 
