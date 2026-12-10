@@ -1,5 +1,7 @@
 # Operator FIPS inventory
 
+**Current status on compliant-dev (2026-12-10):** see [operator-fips-compliant-dev-2026-12-10.md](operator-fips-compliant-dev-2026-12-10.md). The results below are from 2026-11-05 on jetty and oac-dev-infra.
+
 Which installed operators claim FIPS support, and what to do about the ones
 that don't. Companion to [fips-cmvp-certificates.md](fips-cmvp-certificates.md),
 which covers the crypto modules themselves.

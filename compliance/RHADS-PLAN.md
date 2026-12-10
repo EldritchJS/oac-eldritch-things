@@ -205,7 +205,7 @@ As of 2026-12-03, on `compliant-dev-infra`, the hub:
 | Trusted Artifact Signer | `Securesign/securesign` Ready; Fulcio, Rekor, Trillian, CTlog, TUF, console. `rhtas-operator.v1.5.1` |
 | Quay | `moc-quay` v5.0.0, `registry.apps.compliant-dev-infra...` |
 | OpenShift Pipelines | `openshift-pipelines-operator-rh.v1.24.4` |
-| RHTPA, RHDH | not installed; both fail FIPS (see the table above) |
+| RHTPA, RHDH | not installed; both flagged `fips-compliant: false` and both fail the image scan (see the table above), and T-18 would reject them without a recorded decision. Neither is needed for signing |
 
 And, since later the same day, a second instance on
 `compliant-dev-workload0`, the spoke: its own Trusted Artifact Signer with
