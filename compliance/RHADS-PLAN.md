@@ -550,6 +550,42 @@ partition with its own accounts, credentials and sign-in, but that split
 is about US-persons and data-residency rules as much as FIPS. For a FIPS
 question on a dev system, the commercial case is the closer fit.
 
+### Does the identity provider need FIPS at all
+
+Mallory raised this on 2026-12-11. NIST 800-171r2 control 3.13.11 reads
+"Employ FIPS-validated cryptography when used to protect the
+confidentiality of CUI", so it applies where CUI is protected. Her view
+is that an IdP most likely handles Security Protection Data (SPD), not
+CUI, and that FIPS for it is therefore not a given. She also notes that
+800-53 reads differently, and that doing this by January would displace
+other work.
+
+What the DoD CMMC Level 2 Scoping Guide (v2.13) says:
+
+- Security Protection Assets are "assessed against Level 2 security
+  requirements that are relevant to the capabilities provided" (p. 5),
+  where CUI Assets are assessed against all requirements.
+- SPD is "security-relevant information which, if disclosed, could aid an
+  attacker in the compromise of the system" (p. 5). It lists
+  configuration data, logs, configuration and vulnerability status, and
+  "passwords that grant access to the in-scope environment". An IdP's
+  data fits that list.
+- A provider that holds SPD is inside the assessment scope, assessed as a
+  Security Protection Asset (pp. 9, 11). SPD-only means in scope with
+  fewer requirements, not out of scope.
+
+What it does not say: it never mentions identity providers, FIPS,
+cryptography or 3.13.11. Calling an IdP an SPA, and treating 3.13.11 as
+not relevant to one, are readings, and the assessor decides. Her points
+that token signing falls under 3.13.8 and that a session carrying
+CUI-derived attributes is in scope for 3.13.11 are not in the guide and
+are not checked here.
+
+So the question to settle before any proof of concept is whether the IdP
+carries CUI or CUI-derived attributes, and whether the assessor accepts
+3.13.11 as not applicable to an SPA. Passwords are SPD by the guide's own
+definition, so how they are protected stays in scope either way.
+
 **Status (2026-12-11):** decision deferred until after 15 January 2027;
 the options and the offer of a proof of concept are recorded in
 [MOC-issues #899](https://github.com/CCI-MOC/MOC-issues/issues/899).
