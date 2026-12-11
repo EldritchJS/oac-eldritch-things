@@ -455,11 +455,60 @@ Each becomes an item in the SSP or a POA&M entry.
 | RHDH portal's OpenSSL not on the certified list (it fails the image scan) | SC-13 | Same; or leave RHDH out (not needed for signing). The portal itself ran in FIPS mode and signed users in through MOC SSO when tried on 2026-12-10, so the gap is the missing vendor claim and plugin crypto, not a failure to run ([results](tests/operator-fips-compliant-dev-2026-12-10.md)) |
 | RHTPA operator scan inconclusive | SC-13 | Ask Red Hat; rescan with a newer check-payload |
 | Enterprise Contract images not scanned | SC-13 | Scan the task images during Track 1 |
-| One identity provider | AC-2, IA-2 | mocsso for everything; no second Keycloak |
+| One identity provider | AC-2, IA-2 | mocsso for everything; no second Keycloak. But mocsso is probably not FIPS (see [The identity provider](#the-identity-provider-2026-12-10)); if that has to change, this row changes with it |
 | Database traffic | SC-8 | TLS to PostgreSQL for RHTPA (and RHDH) |
 | Operator updates | CM-3, SI-2 | Manual install plans, as for the other operators ([PATCHING.md](PATCHING.md)) |
 | Registries | CM-7 | All images from `registry.redhat.io`; check nothing pulls from quay.io or GitHub at run time |
 | T-18 | | Add RHDH and RHTPA to [operator-fips-accepted.txt](tests/operator-fips-accepted.txt) only with a recorded decision |
+
+## The identity provider (2026-12-10)
+
+Sign-in works through mocsso (`sso.massopen.cloud`, realm `moc`), but
+nothing shows the identity provider itself is FIPS. This section records
+what we know and what is only a guess.
+
+**Probed from outside** (TLS only; nothing on a cluster touched):
+TLS 1.0 and 1.1 refused; TLS 1.2 accepted with `ECDHE-RSA-AES128-GCM-SHA256`
+and the AES-256 GCM suite; RC4, 3DES and ChaCha20 refused. Static-RSA and
+CBC suites (`AES128-SHA`, `ECDHE-RSA-AES128-SHA`) are also accepted:
+approved algorithms, but weaker than a FIPS-oriented policy would allow.
+Certificate is RSA 2048 / SHA-256 from Amazon, so TLS ends at an AWS
+load balancer. The realm publishes one signing key, RS256. No TLS 1.3
+handshake from the probe; not confirmed either way.
+
+**Not known** (needs mainn): that Keycloak runs on EKS is a belief, not
+something we checked. Whether the nodes run FIPS mode, and whether the
+image is upstream Keycloak or RHBK with the BC-FIPS jars, are open. The
+likely answer is no to both. Module validation cannot be seen from outside.
+
+**What the cluster side is**: OpenShift, RHACS and RHDH verify the token
+and make the TLS connection with FIPS-mode crypto. The non-FIPS part, if
+it is one, is the IdP signing tokens and AWS terminating its TLS. If the
+control set puts the IdP outside the boundary, document mocsso as an
+external, non-FIPS interconnection (the RHDH result is already worded as
+working but non-compliant).
+
+### Options if the IdP has to be FIPS
+
+| Option | For | Against |
+|---|---|---|
+| FIPS Keycloak on a compliant-dev cluster (RHBK image with the BC-FIPS jars, on FIPS RHCOS nodes) | Nodes already FIPS; reuses hardware; internal Quay; ACS Central is on the hub for the first test | Login depends on a service on the cluster it protects (kubeadmin is the break-glass in dev); inside that cluster's boundary; ties the IdP to one cluster |
+| FIPS Keycloak on its own host (RHEL in FIPS mode, e.g. an SD530) | Outside the clusters; no lockout loop; could later serve every cluster | Needs hardware, an RHEL install and a subscription |
+| FIPS Keycloak on a new AWS instance | Separate from the clusters; the MOC already runs SSO on AWS | Needs a FIPS node OS (AL2023 or Bottlerocket FIPS) and a FIPS TLS policy on the load balancer; FIPS depends on how it is built and who patches it; recurring cost; another thing to own |
+| Convert mocsso | One IdP for everyone | Shared by users beyond these clusters; mainn's and its owner's call |
+
+The Keycloak work is the same in every row: RHBK, the BouncyCastle FIPS
+jars (not shipped with RHBK; download separately), BCFKS keystores,
+passwords of at least 14 characters, and no EdDSA. So a PoC on a cluster
+carries over to a host or to AWS. What differs is who patches the host
+and holds the FIPS configuration.
+
+One FIPS IdP can serve compliant and non-compliant clusters; FIPS mode
+restricts the IdP, not its clients. The reverse does not hold.
+
+Rough effort for an on-cluster PoC on the hub: one to two days by hand
+(image build with the jars is the likeliest stall), about another day to
+put it in oac-apps with docs. An estimate; none of it has been tried.
 
 ## Open questions
 
@@ -469,6 +518,7 @@ Each becomes an item in the SSP or a POA&M entry.
 - **Red Hat:** FIPS plans for RHTPA and RHDH; is RHTAS with an external
   Keycloak (mocsso) supported; is RHADS supported on hosted control planes.
 - **Hardware** for option A, and when.
+- **Does the IdP have to be FIPS**, and is it inside the boundary? Then: what mocsso runs on (mainn), and which row of the table above.
 - **Moving RHADS off the hub:** what migrating Fulcio's CA and Rekor's log
   actually involves, and whether a hosted cluster of the same hub buys
   enough to be worth it.
