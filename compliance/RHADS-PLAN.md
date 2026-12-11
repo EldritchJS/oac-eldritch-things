@@ -502,20 +502,24 @@ control set puts the IdP outside the boundary, document mocsso as an
 external, non-FIPS interconnection (the RHDH result is already worded as
 working but non-compliant).
 
-### Options if the IdP has to be FIPS
+### Where it runs
 
-| Option | For | Against |
-|---|---|---|
-| FIPS Keycloak on a compliant-dev cluster (RHBK image with the BC-FIPS jars, on FIPS RHCOS nodes) | Nodes already FIPS; reuses hardware; internal Quay; ACS Central is on the hub for the first test | Login depends on a service on the cluster it protects (kubeadmin is the break-glass in dev); inside that cluster's boundary; ties the IdP to one cluster |
-| FIPS Keycloak on its own host (RHEL in FIPS mode, e.g. an SD530) | Outside the clusters; no lockout loop; could later serve every cluster | Needs hardware, an RHEL install and a subscription |
-| FIPS Keycloak on a new AWS instance | Separate from the clusters; the MOC already runs SSO on AWS | Needs a FIPS node OS (AL2023 or Bottlerocket FIPS) and a FIPS TLS policy on the load balancer; FIPS depends on how it is built and who patches it; recurring cost; another thing to own |
-| Convert mocsso | One IdP for everyone | Shared by users beyond these clusters; mainn's and its owner's call |
+On AWS, as mocsso does today. That is a constraint, not an open question.
+A FIPS Keycloak there needs:
 
-The Keycloak work is the same in every row: RHBK, the BouncyCastle FIPS
-jars (not shipped with RHBK; download separately), BCFKS keystores,
-passwords of at least 14 characters, and no EdDSA. So a PoC on a cluster
-carries over to a host or to AWS. What differs is who patches the host
-and holds the FIPS configuration.
+- **Nodes:** a FIPS node image. EKS has a Bottlerocket FIPS AMI type;
+  AL2023 can be put in FIPS mode through the launch template. The current
+  node group (`moc-aws`, `aws-moc-services-eks/eks.tf`) does neither.
+- **TLS:** a FIPS TLS policy on the ALB (`ssl-policy` annotation in
+  `moc-services-config`, `overlays/aws/keycloak`). None is set now.
+- **Keycloak:** FIPS mode with the BouncyCastle FIPS libraries (not shipped
+  with RHBK; downloaded separately) and BCFKS keystores, as in Red Hat's
+  [FIPS chapter](https://docs.redhat.com/en/documentation/red_hat_build_of_keycloak/26.6/html/server_configuration_guide/fips-).
+  Its strict-mode and other restrictions are what a proof of concept
+  would measure against existing users and clients; I have not read them
+  in full.
+- **Changes** go through PRs to `moc-aws` and `moc-services-config`, and
+  realm configuration through `moc-keycloak`.
 
 One FIPS IdP can serve compliant and non-compliant clusters; FIPS mode
 restricts the IdP, not its clients. The reverse does not hold.
@@ -542,14 +546,10 @@ question on a dev system, the commercial case is the closer fit.
 the options and the offer of a proof of concept are recorded in
 [MOC-issues #899](https://github.com/CCI-MOC/MOC-issues/issues/899).
 
-**Approach (Jason, 2026-12-11):** stand up a FIPS IdP alongside mocsso,
-see how it behaves, and discuss migrating the existing provider later, so
-nothing in place is disturbed. Nothing is built yet. Where to build it
-(a compliant-dev cluster, a host, or AWS) is the table above.
-
-Rough effort for an on-cluster PoC on the hub: one to two days by hand
-(image build with the jars is the likeliest stall), about another day to
-put it in oac-apps with docs. An estimate; none of it has been tried.
+**Approach (Jason, 2026-12-11):** if a proof of concept is wanted, stand
+up a FIPS IdP on AWS alongside mocsso, see how it behaves, and discuss
+migrating the existing provider afterwards, so nothing in place is
+disturbed. No proof of concept has been started.
 
 ## Open questions
 
@@ -559,7 +559,7 @@ put it in oac-apps with docs. An estimate; none of it has been tried.
 - **Red Hat:** FIPS plans for RHTPA and RHDH; is RHTAS with an external
   Keycloak (mocsso) supported; is RHADS supported on hosted control planes.
 - **Hardware** for option A, and when.
-- **Does the IdP have to be FIPS**, and is it inside the boundary? Then: which row of the table above (mocsso's node OS, Keycloak and ALB policy are known not to be FIPS; see the section).
+- **Does the IdP have to be FIPS**, and is it inside the boundary? Then: one provider or two, and who operates it (mocsso's node OS, Keycloak and ALB policy are known not to be FIPS; see the section). Deferred to after 15 January 2027.
 - **Moving RHADS off the hub:** what migrating Fulcio's CA and Rekor's log
   actually involves, and whether a hosted cluster of the same hub buys
   enough to be worth it.
