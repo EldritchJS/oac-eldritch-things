@@ -976,6 +976,13 @@ echo "NTPSYNC=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)"
 echo "NOUSB=$(tr " " "\n" </proc/cmdline | grep -cx nousb)"
 echo "USBGUARD=$(systemctl is-active usbguard 2>/dev/null)"
 echo "VFIO_IOMMU_TYPE1=$([ -d /sys/module/vfio_iommu_type1 ] && echo 1 || echo 0)"
+for p in /proc/[0-9]*; do
+  lib=$(grep -o "/[^ ]*libcrypto[^ ]*" $p/maps 2>/dev/null | head -1)
+  [ -z "$lib" ] && continue
+  case "$lib" in */lib64/*) continue ;; esac
+  uid=$(grep -o "pod[0-9a-f]\{8\}[0-9a-f_-]*" $p/cgroup 2>/dev/null | head -1 | sed "s/^pod//" | tr _ -)
+  echo "NONRHELCRYPTO=${uid:-host} $lib $(cat $p/comm 2>/dev/null)"
+done
 echo END=1
 '
 node_probe() {
@@ -1613,6 +1620,195 @@ EOF
   [ "${nfail:-1}" -eq 0 ] && ok "all $nrule PrometheusRule(s) loaded by a ruler and evaluating"
 }
 
+# --------------------------------------------------------------- T-31 ------
+# Images from outside Red Hat's registries. T-18 starts from operators, so a
+# plain chart's image (object-storage-proxy's HAProxy from Docker Hub was the
+# one that showed the gap, 2026-12-11) never reached it. Every container image
+# running on the cluster must come from a Red Hat registry, or have a line in
+# image-fips-accepted.txt: "ok:" lines PASS, other lines WARN as recorded
+# gaps, an image with no line FAILs.
+IMAGE_FIPS_ACCEPTED="${IMAGE_FIPS_ACCEPTED:-./image-fips-accepted.txt}"
+RH_IMAGE_PREFIXES="registry.redhat.io/ registry.access.redhat.com/ registry.connect.redhat.com/ quay.io/openshift-release-dev/ quay.io/openshift/"
+run_t31() {
+  hdr "T-31  Running images outside Red Hat's registries have a recorded FIPS decision"
+  local d out
+  d=$(mktemp -d)
+  oc get pods -A -o json > "$d/pods.json" 2>/dev/null || { bad "could not list pods"; rm -rf "$d"; return; }
+  out=$(python3 - "$d/pods.json" "$IMAGE_FIPS_ACCEPTED" "$RH_IMAGE_PREFIXES" <<'EOF'
+import json, re, sys
+pods = json.load(open(sys.argv[1]))["items"]
+rh = sys.argv[3].split()
+def norm(i): return i.replace("/library/", "/", 1) if i.startswith("docker.io/library/") else i
+acc = {}
+try:
+    for line in open(sys.argv[2]):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            k, _, why = line.partition(" ")
+            acc[norm(k)] = why.strip()
+except FileNotFoundError:
+    pass
+seen = {}
+for p in pods:
+    for c in p["spec"].get("containers", []) + p["spec"].get("initContainers", []):
+        img = c["image"]
+        if any(img.startswith(x) for x in rh):
+            continue
+        base = norm(re.sub(r"(@sha256:[0-9a-f]+|:[^/:@]+)$", "", img))
+        seen.setdefault(base, set()).add(p["metadata"]["namespace"])
+for base, nss in sorted(seen.items()):
+    key = next((k for k in sorted(acc, key=len, reverse=True) if base.startswith(k)), None)
+    where = ",".join(sorted(nss))[:60]
+    if key is None:
+        print("FAIL\t%s (%s): no recorded FIPS decision" % (base, where))
+    elif acc[key].startswith("ok:"):
+        print("OK\t%s" % base)
+    else:
+        print("WARN\t%s (%s): %s" % (base, where, acc[key][:110]))
+EOF
+)
+  rm -rf "$d"
+  local nok=0
+  while IFS=$'\t' read -r lvl msg; do
+    case "$lvl" in
+      OK) nok=$((nok+1)) ;;
+      WARN) warn "$msg" ;;
+      FAIL) bad "$msg" ;;
+    esac
+  done <<< "$out"
+  ok "$nok non-Red-Hat image(s) with an \"ok:\" decision"
+}
+
+# --------------------------------------------------------------- T-32 ------
+# Registry exceptions. platform-hardening's allowedRegistries lets pods pull
+# from anywhere on the list. Each registry outside Red Hat's needs a line in
+# image-fips-accepted.txt, so an exception cannot be added without a FIPS
+# decision, and a registry no running image uses is reported as stale.
+run_t32() {
+  hdr "T-32  Registry exceptions each have a recorded FIPS decision"
+  local d out
+  d=$(mktemp -d)
+  oc get image.config.openshift.io cluster -o json > "$d/img.json" 2>/dev/null || { bad "could not read image.config"; rm -rf "$d"; return; }
+  oc get pods -A -o json > "$d/pods.json" 2>/dev/null || { bad "could not list pods"; rm -rf "$d"; return; }
+  out=$(python3 - "$d/img.json" "$d/pods.json" "$IMAGE_FIPS_ACCEPTED" <<'EOF'
+import json, sys
+img = json.load(open(sys.argv[1]))
+pods = json.load(open(sys.argv[2]))["items"]
+def norm(i): return i.replace("/library/", "/", 1) if i.startswith("docker.io/library/") else i
+RH = ("registry.redhat.io", "registry.access.redhat.com", "registry.connect.redhat.com", "quay.io/openshift-release-dev", "quay.io/openshift")
+acc = {}
+try:
+    for line in open(sys.argv[3]):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            k, _, why = line.partition(" ")
+            acc[norm(k)] = why.strip()
+except FileNotFoundError:
+    pass
+allowed = (img.get("spec", {}).get("registrySources") or {}).get("allowedRegistries")
+if not allowed:
+    print("SKIP\tno allowedRegistries list: any registry may be pulled from")
+    sys.exit(0)
+used = set()
+for p in pods:
+    for c in p["spec"].get("containers", []) + p["spec"].get("initContainers", []):
+        used.add(norm(c["image"]))
+for reg in allowed:
+    r = norm(reg)
+    if r in RH:
+        continue
+    key = next((k for k in sorted(acc, key=len, reverse=True) if r.startswith(k)), None)
+    if key is None:
+        print("FAIL\t%s is allowed but has no recorded FIPS decision" % r)
+    elif not any(u.startswith(r) for u in used):
+        print("WARN\t%s is allowed but no running pod uses it (%s)" % (r, acc[key][:90]))
+    else:
+        print("OK\t%s" % r)
+EOF
+)
+  rm -rf "$d"
+  local nok=0
+  while IFS=$'\t' read -r lvl msg; do
+    case "$lvl" in
+      OK) nok=$((nok+1)) ;;
+      WARN) warn "$msg" ;;
+      FAIL) bad "$msg" ;;
+      SKIP) skip "$msg"; return ;;
+    esac
+  done <<< "$out"
+  ok "$nok registry exception(s) in use with a recorded decision"
+}
+
+# --------------------------------------------------------------- T-33 ------
+# What is actually loaded. A container image's OpenSSL does not follow the
+# node's FIPS mode: Alpine's does not, RHEL's does. The node probe lists every
+# process whose libcrypto is not in a lib64 directory (RHEL's location, also under
+# /rootfs for the machine-config-daemon), which is
+# how object-storage-proxy's Alpine HAProxy showed up (it loads OpenSSL's
+# default provider only). Pods whose image has a line in image-fips-accepted.txt
+# WARN; any other FAILs. Host processes are skipped. Go and Java processes do
+# not use libcrypto and are not seen here.
+run_t33() {
+  hdr "T-33  No process runs a non-RHEL OpenSSL"
+  local d n out
+  d=$(mktemp -d)
+  oc get pods -A -o json > "$d/pods.json" 2>/dev/null || { bad "could not list pods"; rm -rf "$d"; return; }
+  : > "$d/probe.txt"
+  for n in $(oc get nodes -o jsonpath='{.items[*].metadata.name}'); do
+    out=$(node_probe "$n") || { warn "$n  could not run the node probe"; continue; }
+    echo "$out" | sed -n "s/^NONRHELCRYPTO=/$n /p" >> "$d/probe.txt"
+  done
+  out=$(python3 - "$d/pods.json" "$d/probe.txt" "$IMAGE_FIPS_ACCEPTED" <<'EOF'
+import json, re, sys
+pods = json.load(open(sys.argv[1]))["items"]
+byuid = {p["metadata"]["uid"]: p for p in pods}
+for p in pods:
+    h = p["metadata"].get("annotations", {}).get("kubernetes.io/config.hash")
+    if h: byuid[h] = p
+def norm(i): return i.replace("/library/", "/", 1) if i.startswith("docker.io/library/") else i
+acc = {}
+try:
+    for line in open(sys.argv[3]):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            k, _, why = line.partition(" ")
+            acc[norm(k)] = why.strip()
+except FileNotFoundError:
+    pass
+found = {}
+for line in open(sys.argv[2]):
+    parts = line.split()
+    if len(parts) < 4: continue
+    node, uid, lib, comm = parts[0], parts[1], parts[2], " ".join(parts[3:])
+    if uid == "host": continue
+    p = byuid.get(uid)
+    if p:
+        nm = re.sub(r"-[a-z0-9]{5}$", "", re.sub(r"-[a-f0-9]{8,10}-[a-z0-9]{5}$", "", p["metadata"]["name"]))
+        who = "%s/%s" % (p["metadata"]["namespace"], nm)
+    else:
+        who = "unknown pod " + uid[:8]
+    imgs = sorted({norm(c["image"]) for c in p["spec"]["containers"]}) if p else []
+    found.setdefault((who, comm, lib), set()).update(imgs)
+for (who, comm, lib), imgs in sorted(found.items()):
+    key = next((k for img in imgs for k in sorted(acc, key=len, reverse=True) if img.startswith(k)), None)
+    msg = "%s: %s loads %s, not RHEL's OpenSSL" % (who, comm, lib)
+    if key and not acc[key].startswith("ok:"):
+        print("WARN\t%s; recorded: %s" % (msg, acc[key][:90]))
+    else:
+        print("FAIL\t" + msg)
+EOF
+)
+  rm -rf "$d"
+  local any=0
+  while IFS=$'\t' read -r lvl msg; do
+    case "$lvl" in
+      WARN) warn "$msg"; any=1 ;;
+      FAIL) bad "$msg"; any=1 ;;
+    esac
+  done <<< "$out"
+  [ "$any" = 0 ] && ok "no pod process has a libcrypto from outside a lib64 directory"
+}
+
 # ---------------------------------------------------------------- main -----
 command -v oc >/dev/null || { echo "oc not found" >&2; exit 2; }
 oc whoami >/dev/null 2>&1 || { echo "not logged in (set KUBECONFIG)" >&2; exit 2; }
@@ -1633,7 +1829,7 @@ fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30"
+ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33"
 # No GPUs and no GPU Operator: the GPU tests have nothing to check.
 HAS_GPU=0
 { oc get ns "$GPU_NS" >/dev/null 2>&1 || [ -n "$(oc get nodes -l nvidia.com/gpu.present=true -o name 2>/dev/null)" ]; } && HAS_GPU=1
