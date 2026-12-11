@@ -455,7 +455,7 @@ Each becomes an item in the SSP or a POA&M entry.
 | RHDH portal's OpenSSL not on the certified list (it fails the image scan) | SC-13 | Same; or leave RHDH out (not needed for signing). The portal itself ran in FIPS mode and signed users in through MOC SSO when tried on 2026-12-10, so the gap is the missing vendor claim and plugin crypto, not a failure to run ([results](tests/operator-fips-compliant-dev-2026-12-10.md)) |
 | RHTPA operator scan inconclusive | SC-13 | Ask Red Hat; rescan with a newer check-payload |
 | Enterprise Contract images not scanned | SC-13 | Scan the task images during Track 1 |
-| One identity provider | AC-2, IA-2 | mocsso for everything; no second Keycloak. But mocsso is probably not FIPS (see [The identity provider](#the-identity-provider-2026-12-10)); if that has to change, this row changes with it |
+| One identity provider | AC-2, IA-2 | mocsso for everything; no second Keycloak. But mocsso is not FIPS, from its configuration (see [The identity provider](#the-identity-provider-2026-12-10)); if that has to change, this row changes with it |
 | Database traffic | SC-8 | TLS to PostgreSQL for RHTPA (and RHDH) |
 | Operator updates | CM-3, SI-2 | Manual install plans, as for the other operators ([PATCHING.md](PATCHING.md)) |
 | Registries | CM-7 | All images from `registry.redhat.io`; check nothing pulls from quay.io or GitHub at run time |
@@ -464,22 +464,36 @@ Each becomes an item in the SSP or a POA&M entry.
 ## The identity provider (2026-12-10)
 
 Sign-in works through mocsso (`sso.massopen.cloud`, realm `moc`), but
-nothing shows the identity provider itself is FIPS. This section records
-what we know and what is only a guess.
+the identity provider itself is not FIPS. This section records what the
+configuration says and what has not been checked live.
+
+**From the configuration** (read on 2026-12-11; Lars pointed at the
+repositories). Three CCI-MOC repositories hold it:
+
+| Layer | Repository | What it says |
+|---|---|---|
+| EKS cluster and nodes | `moc-aws`, `aws-moc-services-eks/eks.tf` | Managed node group `ami_type = "AL2023_x86_64_STANDARD"`; the launch template's NodeConfig sets only `maxPods`. No FIPS setting anywhere in the directory. |
+| What runs on it | `moc-services-config`, `base/keycloak` and `overlays/aws/keycloak` | The upstream Keycloak operator manifests at 26.7.5, a plain `Keycloak` CR (two instances, Postgres), no FIPS options and no RHBK image. An ALB (`className: alb`) with an ACM certificate and **no `ssl-policy` annotation**, so the controller's default policy applies. |
+| Realm, clients, identity providers | `moc-keycloak` | Terraform for the realms, clients, CILogon and GitHub providers. Nothing about how Keycloak runs. |
+
+So all four layers are not FIPS: the node OS, Keycloak's crypto, the
+load balancer's TLS policy, and the module. That agrees with the probe
+below.
 
 **Probed from outside** (TLS only; nothing on a cluster touched):
 TLS 1.0 and 1.1 refused; TLS 1.2 accepted with `ECDHE-RSA-AES128-GCM-SHA256`
 and the AES-256 GCM suite; RC4, 3DES and ChaCha20 refused. Static-RSA and
 CBC suites (`AES128-SHA`, `ECDHE-RSA-AES128-SHA`) are also accepted:
-approved algorithms, but weaker than a FIPS-oriented policy would allow.
-Certificate is RSA 2048 / SHA-256 from Amazon, so TLS ends at an AWS
-load balancer. The realm publishes one signing key, RS256. No TLS 1.3
-handshake from the probe; not confirmed either way.
+approved algorithms, but weaker than a FIPS-oriented policy would allow,
+and what the ALB's default policy would give. Certificate is RSA 2048 /
+SHA-256 from Amazon, so TLS ends at the ALB. The realm publishes one
+signing key, RS256. No TLS 1.3 handshake from the probe; not confirmed
+either way.
 
-**Not known** (needs mainn): that Keycloak runs on EKS is a belief, not
-something we checked. Whether the nodes run FIPS mode, and whether the
-image is upstream Keycloak or RHBK with the BC-FIPS jars, are open. The
-likely answer is no to both. Module validation cannot be seen from outside.
+**Not checked live.** The repositories are what is meant to be deployed.
+The running ALB policy, the actual node AMI and any drift from the
+repositories have not been looked at; Lars offered AWS access for that
+(2026-12-11), not taken up.
 
 **What the cluster side is**: OpenShift, RHACS and RHDH verify the token
 and make the TLS connection with FIPS-mode crypto. The non-FIPS part, if
@@ -518,7 +532,7 @@ put it in oac-apps with docs. An estimate; none of it has been tried.
 - **Red Hat:** FIPS plans for RHTPA and RHDH; is RHTAS with an external
   Keycloak (mocsso) supported; is RHADS supported on hosted control planes.
 - **Hardware** for option A, and when.
-- **Does the IdP have to be FIPS**, and is it inside the boundary? Then: what mocsso runs on (mainn), and which row of the table above.
+- **Does the IdP have to be FIPS**, and is it inside the boundary? Then: which row of the table above (mocsso's node OS, Keycloak and ALB policy are known not to be FIPS; see the section).
 - **Moving RHADS off the hub:** what migrating Fulcio's CA and Rekor's log
   actually involves, and whether a hosted cluster of the same hub buys
   enough to be worth it.
