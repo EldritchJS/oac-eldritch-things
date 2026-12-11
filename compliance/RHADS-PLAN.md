@@ -538,6 +538,10 @@ partition with its own accounts, credentials and sign-in, but that split
 is about US-persons and data-residency rules as much as FIPS. For a FIPS
 question on a dev system, the commercial case is the closer fit.
 
+**Status (2026-12-11):** decision deferred until after 15 January 2027;
+the options and the offer of a proof of concept are recorded in
+[MOC-issues #899](https://github.com/CCI-MOC/MOC-issues/issues/899).
+
 **Approach (Jason, 2026-12-11):** stand up a FIPS IdP alongside mocsso,
 see how it behaves, and discuss migrating the existing provider later, so
 nothing in place is disturbed. Nothing is built yet. Where to build it
