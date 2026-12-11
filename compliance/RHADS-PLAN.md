@@ -520,6 +520,29 @@ and holds the FIPS configuration.
 One FIPS IdP can serve compliant and non-compliant clusters; FIPS mode
 restricts the IdP, not its clients. The reverse does not hold.
 
+### One IdP or two
+
+| | One FIPS IdP for both | Separate compliant and non-compliant IdPs |
+|---|---|---|
+| For | One identity per person, one place to offboard, no brokering. The stricter IdP works for the less strict clients. | The compliant IdP stays small: few users, a short admin list, a small audit scope. The existing mocsso is untouched. |
+| Against | The whole IdP and everyone who administers it is inside the compliant boundary. FIPS-mode Keycloak's limits (BCFKS, 14+ character passwords, no EdDSA) apply to every user. Converting the shared mocsso affects everyone who logs in. | Two services to run and patch, two identities per person. Brokering one to the other puts the non-FIPS IdP back in the login path, so it does not settle the compliance question. |
+
+FIPS alone does not force a split. The reasons to split are scope and
+ownership: who may administer it, what an audit covers, and not wanting
+to convert a shared service.
+
+AWS draws the same line differently (from memory; check AWS's current
+documentation). Commercial AWS with FIPS endpoints is the same account
+and the same login; only the API hostname changes. GovCloud is a separate
+partition with its own accounts, credentials and sign-in, but that split
+is about US-persons and data-residency rules as much as FIPS. For a FIPS
+question on a dev system, the commercial case is the closer fit.
+
+**Approach (Jason, 2026-12-11):** stand up a FIPS IdP alongside mocsso,
+see how it behaves, and discuss migrating the existing provider later, so
+nothing in place is disturbed. Nothing is built yet. Where to build it
+(a compliant-dev cluster, a host, or AWS) is the table above.
+
 Rough effort for an on-cluster PoC on the hub: one to two days by hand
 (image build with the jars is the likeliest stall), about another day to
 put it in oac-apps with docs. An estimate; none of it has been tried.
