@@ -512,12 +512,20 @@ A FIPS Keycloak there needs:
   node group (`moc-aws`, `aws-moc-services-eks/eks.tf`) does neither.
 - **TLS:** a FIPS TLS policy on the ALB (`ssl-policy` annotation in
   `moc-services-config`, `overlays/aws/keycloak`). None is set now.
-- **Keycloak:** FIPS mode with the BouncyCastle FIPS libraries (not shipped
-  with RHBK; downloaded separately) and BCFKS keystores, as in Red Hat's
+- **Keycloak:** FIPS mode, from Red Hat's
   [FIPS chapter](https://docs.redhat.com/en/documentation/red_hat_build_of_keycloak/26.6/html/server_configuration_guide/fips-).
-  Its strict-mode and other restrictions are what a proof of concept
-  would measure against existing users and clients; I have not read them
-  in full.
+  The host must be FIPS-mode; a container inherits that, so it runs on a
+  FIPS node and bare metal or a VM is not required (section 18.7). Build
+  an image from the RHBK one with the BouncyCastle FIPS jars (not shipped
+  with RHBK; downloaded separately; OpenJDK 21 recommended) and a BCFKS
+  keystore, then `kc.sh build --features=fips --fips-mode=strict`. Strict
+  mode needs RSA keys of 2048 bits or more, client secrets of 14
+  characters or more, certificates with a SAN, and disables Kerberos.
+- **Migrating an existing realm** (section 18.8): the default password
+  hash since Keycloak 25 is argon2, which FIPS does not support, so users
+  hashed that way must reset their passwords after the move unless the
+  realm used `pbkdf2-sha512` from the start. That is a cost of converting
+  the existing mocsso realm that a fresh FIPS realm does not have.
 - **Changes** go through PRs to `moc-aws` and `moc-services-config`, and
   realm configuration through `moc-keycloak`.
 
