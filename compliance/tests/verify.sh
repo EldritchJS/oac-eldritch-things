@@ -1157,6 +1157,33 @@ run_t22() {
   [ -z "$clf" ] && { bad "no ClusterLogForwarder with the audit input"; return; }
   ready=$(jp clusterlogforwarder "$clf" openshift-logging '{.status.conditions[?(@.type=="Ready")].status}')
   [ "$ready" = True ] && ok "ClusterLogForwarder $clf forwards audit, Ready" || bad "ClusterLogForwarder $clf Ready=$ready"
+  # Ready says nothing about the collector pods: on 2026-12-06 all six on
+  # the hub kept exiting (Vector BufferTooSmall, MOC-issues #880) while the
+  # ClusterLogForwarder stayed Ready. Each exit is a window in which audit
+  # events may not leave the node. A restart in the last hour WARNs; three
+  # or more restarts on a pod with the latest in that hour FAILs.
+  local rs
+  rs=$(oc get pods -n openshift-logging -l "app.kubernetes.io/instance=$clf" -o json 2>/dev/null | python3 -c '
+import json, sys, datetime
+now = datetime.datetime.now(datetime.timezone.utc)
+recent = []; pods = 0
+for p in json.load(sys.stdin).get("items", []):
+    pods += 1
+    for c in (p.get("status") or {}).get("containerStatuses") or []:
+        n = c.get("restartCount", 0)
+        t = ((c.get("lastState") or {}).get("terminated") or {}).get("finishedAt")
+        if n and t:
+            ago = (now - datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))).total_seconds()
+            if ago < 3600:
+                recent.append((n, p["metadata"]["name"]))
+print(pods, len(recent), max([n for n, _ in recent] or [0]), " ".join(sorted(set(x for _, x in recent))))
+' 2>/dev/null)
+  set -- $rs
+  if [ -z "$1" ] || [ "$1" = 0 ]; then info "no collector pods found for $clf: restarts not checked"
+  elif [ "$2" = 0 ]; then ok "the $1 $clf collector pod(s) have not restarted in the last hour"
+  elif [ "$3" -ge 3 ]; then bad "$2 of $1 $clf collector pod(s) restarted in the last hour, up to $3 restarts each ($4): audit events may not be forwarded"
+  else warn "$2 of $1 $clf collector pod(s) restarted in the last hour ($4)"
+  fi
   # Over the rate limit: the collector buffers and retries (WARN). Over the
   # line size limit: the line is dropped, an audit record lost (FAIL).
   local p logs rate=0 size=0 c
