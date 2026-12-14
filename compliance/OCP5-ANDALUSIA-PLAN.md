@@ -10,7 +10,8 @@ Status, 2026-12-12:
 - The hub's MCE and ACM are on 5.0.1 and `andalusia` is on OpenShift 5.0.4
   (Stage 1 result).
 - Its worker booted RHCOS 10.2, not 9.8, so stages 1 and 2 overlapped.
-- `verify.sh` has been run on 5.0.4; the harness run was stopped.
+- `verify.sh` and the harness `compliance-admin` run have been run on 5.0.4;
+  the harness's two failures are leftovers of the hand work below.
 - `ktls-utils` has been layered by hand and from an overlay image, and NFS
   over TLS has been tested between `andalusia` and a `workload0` host.
 - Not done: delivering the overlay through the NodePool, and the client role
@@ -127,7 +128,8 @@ compliance position.
   10.2. Moving it to the host does not change that.
 - Whether the FIPS pieces we apply behave the same on 5.x. Partly run:
   `verify.sh` on 5.0.4 gave PASS 32 FAIL 6 WARN 20 SKIP 11 (Stage 1 result);
-  the 6 FAILs are not all attributed and the harness run was stopped.
+  the 6 FAILs are not all attributed. The harness run is in the Stage 1
+  result.
 - The Red Hat docs refuse automated fetches, so the 5.0 and MCE 5.0 release
   notes were not read.
 
@@ -181,8 +183,25 @@ is not touched.
   nvidia-node-status-exporter, observability-operator; two ACM right-sizing
   rule groups; Central (script input missing). Still to be attributed.
 - A hosted cluster cannot go back to 4.22.
-- The harness `compliance-admin` run was started and stopped at the user's
-  say-so; no harness results. Its setup was removed from `andalusia`.
+- The harness `compliance-admin` run was first stopped at the user's say-so,
+  then run on 2026-12-14 (run `20261214_164041`, harness `origin/main` at
+  `cabebdf`): 35 specs, 19 passed (one is the suite setup), 2 failed, 14
+  skipped. Skips are the ones that do not apply to a CPU-only hosted cluster
+  (GPU, virtualization, hub, hosted etcd, LUKS, OAuth). Both failures come from
+  hand work on this cluster, not from OpenShift 5.0:
+  - T-16: AIDE reports "Failed" on the worker. Every difference is ours: the
+    entitlement pair and `rhel10-*.repo` files in `/etc`, the layered
+    `ktls-utils` and `tlshd` files, the boot loader and ostree entries from the
+    rebases, and `rpmdb.sqlite`.
+  - C-07: the `ktls-test` namespace (builder and rhsm pods) has no
+    default-deny NetworkPolicy.
+  The harness setup was applied for the run and removed afterwards. Four
+  fixes were local to this run: the shared inventory and setup file name the
+  `pure-fb-nfsv4` storage class, which `andalusia` does not have (it uses
+  `kubevirt-csi-infra-default`, ReadWriteOnce); the runner pod clones GitHub
+  `main`, so a local inventory needs a run from local files, which in turn
+  needs `pods/exec` for the scheduler account (granted temporarily); and the
+  first build hit a transient `sum.golang.org` error and passed on retry.
 
 ### tlshd on the 5.0.4 / RHCOS 10.2 worker (2026-12-12)
 
