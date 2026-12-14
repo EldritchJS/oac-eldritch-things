@@ -673,8 +673,10 @@ does not clear a taint.
    editor does not. `tests/verify.sh -t t34` checks it exists and denies.
 
 2. **The ClusterRoles, so the operator does not taint.**
-   - **OpenShift 5.0:** set `olm.roleAggregation.disable: true` in the
-     cluster's `platform-hardening` values (oac-apps #422). OLM stops
+   - **OpenShift 5.0:** not a target, so this is parked as a draft
+     (oac-apps #422, not merged), kept in case that changes. With it, you set
+     `olm.roleAggregation.disable: true` in the cluster's
+     `platform-hardening` values and OLM stops
      aggregating every operator's APIs into edit, admin and view except a
      default list of the ones we use, minus `platform.stackrox.io`, within
      about 15 seconds. An operator installed later is not on the list, so add
