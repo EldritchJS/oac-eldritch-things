@@ -1836,6 +1836,35 @@ EOF
   [ "$any" = 0 ] && ok "no pod process has a libcrypto from outside a lib64 directory"
 }
 
+# --------------------------------------------------------------- T-34 ------
+# RHSB-2026-022 / KB 7151037. Under OLMv0 the ACS operator's SecuredCluster and
+# Central roles aggregate into edit and admin, so anyone with edit in a
+# namespace (the OpenShift Pipelines pipeline account included) can create a
+# SecuredCluster, and the operator then binds its sensor account to
+# cluster-wide roles. oac-apps' rhacs chart ships a ValidatingAdmissionPolicy
+# that admits those writes only from a caller who can already list Secrets and
+# update Deployments cluster-wide. Missing is FAIL; a binding that only audits
+# or warns is WARN (the staged state before Deny).
+run_t34() {
+  hdr "T-34  Only cluster-privileged callers can write SecuredCluster and Central"
+  local pol=rhacs-require-cluster-privileges acts
+  if ! oc get crd securedclusters.platform.stackrox.io >/dev/null 2>&1; then
+    skip "the ACS operator's SecuredCluster CRD is not installed"; return
+  fi
+  if ! oc get validatingadmissionpolicy "$pol" >/dev/null 2>&1; then
+    bad "ValidatingAdmissionPolicy $pol is missing: a namespace edit or admin holder can create a SecuredCluster (RHSB-2026-022)"
+    return
+  fi
+  acts=$(jp validatingadmissionpolicybinding "$pol" "" '{.spec.validationActions[*]}')
+  if [ -z "$acts" ]; then
+    bad "ValidatingAdmissionPolicyBinding $pol is missing: the policy is not enforced or audited"
+  elif [[ " $acts " == *" Deny "* ]]; then
+    ok "$pol denies writes from callers without cluster-wide Secrets list and Deployments update ($acts)"
+  else
+    warn "$pol does not deny ($acts): writes are only recorded"
+  fi
+}
+
 # ---------------------------------------------------------------- main -----
 command -v oc >/dev/null || { echo "oc not found" >&2; exit 2; }
 oc whoami >/dev/null 2>&1 || { echo "not logged in (set KUBECONFIG)" >&2; exit 2; }
@@ -1856,7 +1885,7 @@ fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33"
+ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34"
 # No GPUs and no GPU Operator: the GPU tests have nothing to check.
 HAS_GPU=0
 { oc get ns "$GPU_NS" >/dev/null 2>&1 || [ -n "$(oc get nodes -l nvidia.com/gpu.present=true -o name 2>/dev/null)" ]; } && HAS_GPU=1
