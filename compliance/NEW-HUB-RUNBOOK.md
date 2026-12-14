@@ -1125,6 +1125,32 @@ cat /proc/sys/crypto/fips_enabled'
 - **One nameserver.** The storage port must add none.
 - **LUKS2 over Tang on root, and `fips_enabled` 1.**
 
+  **Nothing turns root encryption on for a hosted cluster's workers except
+  the pool's own values, and a pool without it installs unencrypted without
+  saying so.** The `clevis luks list` loop above prints nothing for such a
+  node, which reads like a pass. SE staging's `se-staging-workload0-worker`
+  was built that way (found 2026-12-15, T-19: "no LUKS devices" on both
+  workers). Its Tang servers were reachable from the workers, so this is not
+  a network fault; the pool simply had no LUKS entry. Compare:
+
+  ```
+  oc -n clusters get nodepool <pool> -o jsonpath='{.spec.config[*].name}{"\n"}'
+  # compliant-dev-workload0-general: ... 98-root-luks-tang ...   <- encrypts
+  # se-staging-workload0-worker:     no 98-root-luks-tang        <- does not
+  ```
+
+  Give the pool a `machineConfigs` entry in its `hosted-clusters` values
+  with `luks` and `filesystems` (Ignition's `storage.luks` and
+  `storage.filesystems`, as the hosted-cluster chart's values.yaml
+  describes), clevis-bound to **the hub's own Tang servers** with their
+  thumbprints from `tang-show-keys`. The dev hub's uses `tang.massopen.cloud`;
+  the SE hub's nodes are bound to `tang1`, `tang2` and `tang3` at
+  `se.massopen.cloud`. Before relying on it, from a worker:
+  `curl -s -m 5 -o /dev/null -w '%{http_code}' http://<tang>/adv` must print
+  200. These apply **only at a node's first boot** and wipe the disk, so add
+  them to a pool with no nodes, or replace the nodes. Then
+  `verify.sh -t t19` against the cluster must pass.
+
 **Both of the node's addresses change, and for different reasons.** The
 machine-network address changes between discovery and the installed node:
 MOC-R4PCC06U13-N01 was reachable at 10.20.20.156 while running the live
