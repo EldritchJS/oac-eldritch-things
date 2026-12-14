@@ -1006,6 +1006,28 @@ underneath.
 So: RAID off on hub workers, RAID on everywhere else. Check which you
 have before installing, because nothing downstream will tell you.
 
+**Reused data disks can carry old RAID metadata.** Turning RAID off in the
+BIOS leaves whatever metadata the disks already hold, and Linux assembles
+it. On 2026-12-14 T-19 failed on `MOC-R4PCC06U03-N04` for this reason: its
+two data disks (Intel `SSDSC2KG960G8R`, not the Micron `MK000960GWJPP` of
+N02 and N03) came up as `ddf_raid_member` and three unused md arrays
+(`md125` to `md127`), with no filesystem and no mounts. Check before
+installing, and wipe if present:
+
+```
+# on the node: any md device, or a RAID signature on a data disk
+cat /proc/mdstat
+lsblk -d -o NAME,SIZE,MODEL,FSTYPE      # FSTYPE ddf_raid_member / linux_raid_member
+# only if nothing mounts or holds them
+mdadm --stop /dev/md125 /dev/md126 /dev/md127    # whatever mdstat lists
+wipefs -a /dev/sdc /dev/sdd
+blkid -p /dev/sdc /dev/sdd              # exit 2 = no signature (lsblk may stay stale)
+```
+
+`verify.sh -t t19` reports it as an unencrypted filesystem. Nothing in git
+records the wipe, and it is permanent, so a reinstall of that node starts
+clean.
+
 Where the volume exists, LUKS sits on top of the mirror. A volume
 reporting one drive, or `Degraded`, is a failed M.2 and a root disk with
 no redundancy left, which nothing in OpenShift will tell you.
