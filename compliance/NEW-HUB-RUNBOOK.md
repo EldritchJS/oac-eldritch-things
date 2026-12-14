@@ -673,8 +673,9 @@ does not clear a taint.
    editor does not. `tests/verify.sh -t t34` checks it exists and denies.
 
 2. **The ClusterRoles, so the operator does not taint.**
-   - **OpenShift 5.0:** not a target, so this is parked as a draft
-     (oac-apps #422, not merged), kept in case that changes. With it, you set
+   - **OpenShift 5.0:** not a target, so this is parked
+     (MOC-issues #937; the closed oac-apps #422 has the change), and Red Hat
+     may have a better fix by then. With it, you set
      `olm.roleAggregation.disable: true` in the cluster's
      `platform-hardening` values and OLM stops
      aggregating every operator's APIs into edit, admin and view except a
