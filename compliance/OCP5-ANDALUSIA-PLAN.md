@@ -2,8 +2,19 @@
 
 Plan for taking `andalusia`, the KubeVirt hosted cluster on the
 compliant-dev-infra hub, from OpenShift 4.22 to 5.x as the first 5.x cluster.
-Written 2026-12-11. Nothing here has been run on the clusters yet; what was
-checked is marked as checked.
+Written 2026-12-11, updated 2026-12-12 with what was run. Where a section
+still reads as a plan, its status line says what happened.
+
+Status, 2026-12-12:
+
+- The hub's MCE and ACM are on 5.0.1 and `andalusia` is on OpenShift 5.0.4
+  (Stage 1 result).
+- Its worker booted RHCOS 10.2, not 9.8, so stages 1 and 2 overlapped.
+- `verify.sh` has been run on 5.0.4; the harness run was stopped.
+- `ktls-utils` has been layered by hand and from an overlay image, and NFS
+  over TLS has been tested between `andalusia` and a `workload0` host.
+- Not done: delivering the overlay through the NodePool, and the client role
+  on 10.2 (the FlashBlade case).
 
 ## Why
 
@@ -62,8 +73,9 @@ compliance position.
   `stable-5.0` lists 5.0.1, 5.0.3 and 5.0.4 but has no edges from 4.x yet, so
   `andalusia` would use `fast-5.0`. The conditional-update risks in those
   graphs name other 4.22 targets, not 5.0.
-- **The hub cannot host 5.x yet.** Its HyperShift operator (MCE 2.17.5)
-  supports hosted clusters up to 4.22.
+- **The hub could not host 5.x yet** (before the upgrade; it now runs MCE
+  5.0.1, see Stage 1 result). Its HyperShift operator (MCE 2.17.5) supported
+  hosted clusters up to 4.22.
 - **MCE 5.0.1 is in the hub's catalog,** channel `stable-5.0`, flagged
   `fips-compliant`, skip range `>=2.17.0-0 <5.0.1`, maximum OpenShift 5.1.
 - **No operator blocks it.** Of 21 operators on the hub only MCE and ACM
@@ -88,15 +100,18 @@ compliance position.
   Naved's session reported the same for the OS images themselves; I could not
   read those without ostree tooling.
 
-## Not verified
+## Not verified (status as of 2026-12-12 on each line)
 
-- That MCE 5.0 hosts 5.0 hosted clusters on KubeVirt. Almost certainly, since
-  the HyperShift operator ships in MCE, but no page I could read says so. The
-  hub's `supported-versions` ConfigMap will show it after the upgrade.
-- That MCE 5.0 runs on a 4.22 hub (no minimum version in the CSV).
-- How a KubeVirt NodePool selects the RHCOS 10.2 stream, if it can.
-- Whether hosted clusters support rpm-ostree layering. Layering normally goes
-  through the machine-config operator, and I found nothing official either way.
+- ~~That MCE 5.0 hosts 5.0 hosted clusters on KubeVirt.~~ Shown: the hub's
+  `supported-versions` lists 5.0 and `andalusia` runs 5.0.4.
+- ~~That MCE 5.0 runs on a 4.22 hub.~~ Shown: the hub (OpenShift 4.22) runs
+  MCE and ACM 5.0.1.
+- How a KubeVirt NodePool selects the RHCOS 10.2 stream. Partly answered: the
+  replacement node ran the payload's `rhel-coreos-10` image (overlay section),
+  but which setting makes the hosted path choose it is still unknown.
+- ~~Whether hosted clusters support rpm-ostree layering.~~ It works on a
+  hosted node by hand (entitlement section) and by rebasing onto an overlay
+  image. Delivery through the NodePool is not shown (NodePool test section).
 - ~~The CMVP status of RHEL 10's GnuTLS and kernel crypto API.~~ Checked
   2026-12-12 against Red Hat's FIPS page and the NIST certificate pages
   (#4846, #5034, #5445):
@@ -110,12 +125,17 @@ compliance position.
     (what 5.0.4 ships): every module TBD.
   So a host tlshd is not on validated GnuTLS or kernel modules on 9.8 or on
   10.2. Moving it to the host does not change that.
-- Whether the FIPS pieces we apply behave the same on 5.x. That is what the
-  test is for.
+- Whether the FIPS pieces we apply behave the same on 5.x. Partly run:
+  `verify.sh` on 5.0.4 gave PASS 32 FAIL 6 WARN 20 SKIP 11 (Stage 1 result);
+  the 6 FAILs are not all attributed and the harness run was stopped.
 - The Red Hat docs refuse automated fetches, so the 5.0 and MCE 5.0 release
   notes were not read.
 
 ## Stage 1: 5.0 on RHCOS 9.8
+
+Status: steps 1 to 3 ran on 2026-12-12 and step 4 ran in part (see "Stage 1
+result"). The worker came up on RHCOS 10.2, not 9.8. The steps below are the
+original plan.
 
 1. **Hub first.** Take an etcd backup (the nightly job, or by hand). Set the
    MCE and ACM subscriptions to Manual approval. Move both to `stable-5.0` and
@@ -346,16 +366,25 @@ subscription, as `grafana-fips` does), and whether the NodePool honors
 
 ## Stage 2: RHCOS 10.2 and a host tlshd
 
-Only after stage 1 passes. Each item can end the experiment.
+Planned as "only after stage 1 passes", but the worker booted 10.2 straight
+away, so these were worked on at the same time. Each item can end the
+experiment. Status of each, 2026-12-12:
 
 1. Can a KubeVirt NodePool boot the 10.2 stream, and does the cluster still
-   pass `verify.sh`?
+   pass `verify.sh`? Booted: yes. `verify.sh` ran with 6 FAILs, not all
+   attributed yet.
 2. Does RHEL 10.2's repository carry `ktls-utils`, and at what version (NFS
    over TLS with a client certificate needs 0.12 or later; a RHEL 9.7 build at
-   0.11 reportedly never sends it)?
+   0.11 reportedly never sends it)? Yes: BaseOS carries 0.11-3, 1.2.1-1 and
+   1.2.1-3 on el10; 1.2.1-3 was installed.
 3. Can it be layered on a hosted cluster's node, and how is it kept after a
-   node is replaced?
-4. Does NFS over TLS then work from the node, with the DaemonSet off?
+   node is replaced? Layered by hand and from an overlay image; both survived
+   a reboot or rebase as recorded above. Not shown: keeping it across node
+   replacement or a payload update, or delivering it through the NodePool.
+4. Does NFS over TLS then work from the node, with the DaemonSet off? Worked
+   with the andalusia node as server on the host `tlshd`, and the `nfs-tls`
+   DaemonSet's `tlshd` on the workload0 client. The 10.2 node as client, with
+   the DaemonSet off, is not tested.
 5. Is RHEL 10's GnuTLS or kernel crypto API validated? Not as of 2026-12-12
    (see above), and neither is 9.8's. So the tlshd position stays what it is now, a recorded gap, and this stage is judged
    only on whether it lets us drop our image.
