@@ -638,6 +638,76 @@ or must be deleted from Central first. And **it expires**: the default is
 through the secret store, as the rhacs chart's values ask, is not wired
 up yet (MOC-issues #830).
 
+### 4.11a A new SecuredCluster is refused as tainted (RHSB-2026-022)
+
+Do this **before** the SecuredCluster is created, here and for every cluster
+that joins the hub later. Under OLMv0 the ACS operator's `SecuredCluster` and
+`Central` roles aggregate into the default `edit` and `admin` ClusterRoles, so
+anyone with edit in a namespace (the OpenShift Pipelines `pipeline` account
+included) could create a SecuredCluster, and the operator would bind its
+sensor account to cluster-wide roles: a path to cluster-admin. Red Hat's
+bulletin is [RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)
+and [KB 7151037](https://access.redhat.com/kb/7151037).
+
+From operator 5.0.2 the operator checks this itself. On the first reconcile of
+a SecuredCluster it reads the `edit` and `admin` ClusterRoles, and if either
+can create one it logs `default edit or admin ClusterRole allows creating
+securedclusters` and sets `Tainted=True`, reason `UnsafeRBAC`, with
+`Irreconcilable=True`. Nothing is deployed. The operator only checks a new
+resource: SecuredClusters that existed before the upgrade were not tainted
+(compliant-dev-infra, compliant-dev-workload0, andalusia, se-prod-hub), and the
+SE staging cluster's, created after it, was (2026-12-14). A tainted resource
+does not recover by itself: fix the roles, then delete it and let Argo CD
+recreate it from git.
+
+There are two layers and they are separate. The admission policy stops the
+write, and the ClusterRoles are what the operator reads, so the policy alone
+does not clear a taint.
+
+1. **Admission policy, every cluster that runs the operator.** The `rhacs`
+   chart ships `rhacs-require-cluster-privileges` (oac-apps #421): a create or
+   update of `centrals` or `securedclusters` is admitted only from a caller
+   that can list all Secrets and update all Deployments cluster-wide. Argo CD's
+   controller on a hub, `application-manager` on a workload cluster (Argo CD
+   reaches it through the cluster proxy) and the operator all pass; a namespace
+   editor does not. `tests/verify.sh -t t34` checks it exists and denies.
+
+2. **The ClusterRoles, so the operator does not taint.**
+   - **OpenShift 5.0:** set `olm.roleAggregation.disable: true` in the
+     cluster's `platform-hardening` values (oac-apps #422). OLM stops
+     aggregating every operator's APIs into edit, admin and view except a
+     default list of the ones we use, minus `platform.stackrox.io`, within
+     about 15 seconds. An operator installed later is not on the list, so add
+     its group and kind or its APIs stop reaching edit, admin and view.
+   - **OpenShift 4.22:** the OLMConfig has no `roleAggregation` field
+     (4.22.22, 4.22.24 and 4.22.25 payloads checked), and the chart setting
+     fails to apply there ("field not declared"), so leave it off. Until an
+     OpenShift release carries it, strip the aggregation from the four
+     generated ACS roles **just before the SecuredCluster is created**:
+
+     ```
+     for r in centrals securedclusters; do
+       oc label clusterrole $r.platform.stackrox.io-v1alpha1-edit  rbac.authorization.k8s.io/aggregate-to-edit-
+       oc label clusterrole $r.platform.stackrox.io-v1alpha1-admin rbac.authorization.k8s.io/aggregate-to-admin-
+     done
+     # both should print False (checked within 15 seconds)
+     for r in edit admin; do oc get clusterrole $r -o json | python3 -c 'import sys,json; d=json.load(sys.stdin); print("'$r'", any("securedclusters" in (x.get("resources") or []) and "create" in (x.get("verbs") or []) for x in d["rules"]))'; done
+     ```
+
+     OLM puts the labels back within about three minutes (seen on
+     2026-12-14), so create the SecuredCluster at once, or delete the tainted
+     one so Argo CD recreates it. The check runs on creation only, so the
+     resource stays untainted after the labels return. That also means the
+     exposure returns, which is why the admission policy is not optional.
+
+To recover a SecuredCluster that is already tainted: do step 2 for the
+cluster's OpenShift version, then
+`oc -n stackrox delete securedcluster stackrox-secured-cluster-services`. Argo
+CD recreates it within a minute or two (self-heal); if it does not, hard
+refresh the cluster's `rhacs` application. Done on the SE staging cluster on
+2026-12-14 (Available and Deployed within three minutes, sensor certificates
+refreshed from Central). `tests/verify.sh -t t35` fails on a tainted resource.
+
 ### 4.12 Record the etcd backup volume outside the hub
 
 So the backup is findable without the hub: patch its PV to `Retain`, look

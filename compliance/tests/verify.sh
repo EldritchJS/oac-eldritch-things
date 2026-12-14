@@ -1865,6 +1865,28 @@ run_t34() {
   fi
 }
 
+# --------------------------------------------------------------- T-35 ------
+# The ACS operator marks a SecuredCluster or Central it finds unsafe tainted
+# (Tainted=True, reason UnsafeRBAC) and refuses to reconcile it, so nothing is
+# deployed and the cluster never registers. It checks only a new resource, so
+# this is what a fresh registration looks like after RHSB-2026-022 when the
+# default edit or admin ClusterRole can create a SecuredCluster. NEW-HUB-RUNBOOK
+# 4.11a has the recovery.
+run_t35() {
+  hdr "T-35  No SecuredCluster or Central is tainted"
+  local out line any=0
+  if ! oc get crd securedclusters.platform.stackrox.io >/dev/null 2>&1; then
+    skip "the ACS operator's SecuredCluster CRD is not installed"; return
+  fi
+  out=$(oc get securedclusters,centrals -A -o jsonpath='{range .items[*]}{.kind}{" "}{.metadata.namespace}{"/"}{.metadata.name}{" "}{.status.conditions[?(@.type=="Tainted")].status}{"\n"}{end}' 2>/dev/null) \
+    || { bad "could not list securedclusters and centrals"; return; }
+  while read -r line; do
+    [ -z "$line" ] && continue
+    case "$line" in *" True") any=1; bad "${line% True} is tainted: the default edit or admin ClusterRole can create a SecuredCluster (NEW-HUB-RUNBOOK 4.11a)";; esac
+  done <<< "$out"
+  [ "$any" = 0 ] && ok "no SecuredCluster or Central is tainted"
+}
+
 # ---------------------------------------------------------------- main -----
 command -v oc >/dev/null || { echo "oc not found" >&2; exit 2; }
 oc whoami >/dev/null 2>&1 || { echo "not logged in (set KUBECONFIG)" >&2; exit 2; }
@@ -1885,7 +1907,7 @@ fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34"
+ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35"
 # No GPUs and no GPU Operator: the GPU tests have nothing to check.
 HAS_GPU=0
 { oc get ns "$GPU_NS" >/dev/null 2>&1 || [ -n "$(oc get nodes -l nvidia.com/gpu.present=true -o name 2>/dev/null)" ]; } && HAS_GPU=1
