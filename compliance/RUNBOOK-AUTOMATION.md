@@ -49,8 +49,13 @@ re-encryption, which 4.3 says to avoid on a busy hub. The fix:
 - Set `apiServerEncryption: {enabled: true, type: aesgcm}` in each hub's
   `platform-hardening` values, so git records what the hub already has
   (this is hand state that a reconcile could otherwise undo).
-- Decide which cipher is the standard. The runbook says `aesgcm`, the chart
-  says `aescbc`, and `se-core` uses the chart's. They should agree.
+- **Decided 2026-12-15: `aesgcm`, what the hubs already use.** The chart's
+  default (`aescbc`) and `se-core`'s live setting then differ from it, so the
+  chart default and `values/se-core/platform-hardening.yaml` should change to
+  `aesgcm`. On core that starts a re-encryption, which is cheap on a young
+  cluster; do it before core carries much. Hosted clusters' secret
+  encryption (HyperShift, `aescbc`) is a separate setting and is not covered
+  by this decision.
 - Then 4.3 becomes "set the value", and the manual `oc patch` goes.
 
 ## 2. Move into git, the ISO or a hook
