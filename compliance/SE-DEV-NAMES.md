@@ -73,17 +73,15 @@ each secret. That mapping is written once, in the cluster's values.
 
 ## 4. Hostnames the hub resolves for each hosted cluster
 
-No record per cluster; wildcards cover them: `oauth-<name>`,
-`konnectivity-<name>` and `ignition-<name>`, under
-`hcp.hub.se-dev.massopen.cloud` and `hcp-int.hub.se-dev.massopen.cloud`.
+No record per cluster; the hub's wildcards cover them, as in the ADR:
+`oauth-<cluster>.hcp.hub.se-dev.massopen.cloud`,
+`konnectivity-<cluster>.hcp-int.hub.se-dev.massopen.cloud` and
+`ignition-server.<cluster>.hcp-int.hub.se-dev.massopen.cloud`.
 
 ## 5. Questions for the ADR
 
-- Prod's keys are environment-first (`se-prod-hub`, `se-staging-workload0`,
-  `se-core`). Under this convention they would be `hub-se-prod` and so on. Do
-  they stay as they are, as documented exceptions, or are they renamed?
 - The hub's copies of a hosted cluster's secrets are under the hub, so they
   could use the bare name (`.../hostedcluster/workload0/*`, as above) or the
   key. Which?
-- The ADR's example `workload0-staging.se.massopen.cloud` is not what prod
-  uses.
+- The convention should be written into the ADR: the key is
+  `<cluster>-<environment>`, and which identifiers are keys.
