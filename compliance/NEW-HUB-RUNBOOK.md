@@ -1915,6 +1915,8 @@ they last changed on 2026-12-03, after the worker replacement.
 
 ## 14. Still open
 
+- **TODO:** which of the manual steps above could be automatic, and in
+  what order to try them on the dev rebuild: [RUNBOOK-AUTOMATION.md](RUNBOOK-AUTOMATION.md).
 - **TODO:** disk encryption on the hub is done with Tang, but a more
   reliable home for the Tang server, and a DNS name for it so a later
   move is only a key copy (MOC-issues #810). Every node needs Tang at
