@@ -10,12 +10,48 @@ Each item names its runbook section. "Silent" means the runbook step can be
 skipped or done wrong and nothing reports it, which is the best reason to
 automate it.
 
-## 1. A value or a flag, nothing new to write
+## 1. A value or a flag (checked against oac-apps main, 2026-12-15)
 
-| Runbook | Today | Change | Why first |
-|---|---|---|---|
-| 6.3 root LUKS on a pool | Compare NodePool config names by hand; a pool without `98-root-luks-tang` installs unencrypted, silent (SE staging, found 2026-12-15) | `compliance-hub-policy` already denies a NodePool that lacks a listed ConfigMap in `spec.config`. Add the LUKS config name to that required list for each hub | Would have blocked the SE staging miss at create. Check that the name matches what each hub's pools use (dev and SE both use `98-root-luks-tang`) |
-| 4.3 etcd encryption | `oc patch apiserver` by hand on an empty hub | `platform-hardening` has `apiServerEncryption`. Check whether the hub values enable it; if not, enable on day one and drop the step | Not yet checked whether this step is redundant |
+Both of these looked like one-line changes. Neither is, and the reasons
+are worth keeping.
+
+**Root LUKS on a pool (6.3): a policy change, not only a value.**
+`compliance-hub-policy` has `nodePool.requiredConfig`, a list of ConfigMap
+names every NodePool must carry in `spec.config`. Its default is
+`[compliance-node-hardening]`, and no hub overrides it (there is no
+`values/<hub>/local-cluster/compliance-hub-policy.yaml`). Three things to
+settle before adding `98-root-luks-tang`:
+
+- **It is hub-wide, and andalusia would be denied.** andalusia's pool is
+  `platform.type: KubeVirt` and has no LUKS entry on purpose (8: the
+  FlashBlade encrypts at rest, nothing in the guest). A required entry
+  rejects its next NodePool update. The rule needs to apply to Agent-platform
+  pools only, which means a template change
+  (`object.spec.platform.type == 'Agent'`), not just a value.
+- **Existing pools.** `compliant-dev-workload0` has the entry (two pools).
+  `se-staging-workload0` has it commented out in main as of the last read of
+  this checkout; PR #425 uncommented it, so confirm on upstream main before
+  claiming the SE hub is covered.
+- **Rolling it out denies updates, not existing pools.** An admission rule
+  does not touch what is already running, but any later edit of a pool
+  without the entry will be refused. Add the entry to every Agent pool first.
+
+**etcd encryption (4.3): the chart exists, and enabling it as it stands
+would change the cipher on live hubs.** `platform-hardening` has
+`apiServerEncryption`, off by default; only `se-core` enables it. The dev
+hub and `se-prod-hub` have no values for it. Their encryption was set by
+hand with the runbook's `oc patch`, and both are live on **`aesgcm`**
+(checked 2026-12-15). The chart's default type is **`aescbc`** ("as the hosted
+clusters use"). So the step is not redundant, and turning the chart on
+without `type: aesgcm` would flip a live hub to another cipher and start a
+re-encryption, which 4.3 says to avoid on a busy hub. The fix:
+
+- Set `apiServerEncryption: {enabled: true, type: aesgcm}` in each hub's
+  `platform-hardening` values, so git records what the hub already has
+  (this is hand state that a reconcile could otherwise undo).
+- Decide which cipher is the standard. The runbook says `aesgcm`, the chart
+  says `aescbc`, and `se-core` uses the chart's. They should agree.
+- Then 4.3 becomes "set the value", and the manual `oc patch` goes.
 
 ## 2. Move into git, the ISO or a hook
 
@@ -59,7 +95,7 @@ hand-cluster-state note), so these belong in the source.
 
 The rebuild exercises the first-time path (4.x, 6.x) and not day two (13).
 
-1. The LUKS required-config value, and the etcd encryption check.
+1. Adopt etcd encryption into git (`type: aesgcm`, matching the live hubs), then the Agent-only LUKS rule.
 2. The node inventory file, then agent approval by MAC.
 3. USBGuard in the install manifests.
 4. The registration secret (#830), since only a new cluster can test it.
