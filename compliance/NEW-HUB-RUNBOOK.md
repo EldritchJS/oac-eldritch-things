@@ -341,7 +341,11 @@ Fetch the kubeconfig the build stored, and keep it out of every repo:
   --query SecretBinary --output text | base64 -d > $HUB)
 ```
 
-**Check FIPS on every node.** If any check fails, reinstall:
+**Check FIPS on every node.** oac-apps `bootstrap/setup-compliance-hub.sh`
+(#412) runs this check, the Tang check below, the etcd patch after it and
+4.4's USBGuard in one go; it has not been used for a build recorded here, and
+its shape is changing (oac-apps #426, RUNBOOK-AUTOMATION.md). The steps are
+kept by hand below. If any check fails, reinstall:
 
 ```
 export KUBECONFIG=$HUB
@@ -377,6 +381,10 @@ oc get openshiftapiserver -o=jsonpath='{range .items[0].status.conditions[?(@.ty
 ```
 
 ### 4.4 USBGuard
+
+The same two MachineConfigs are in oac-apps `bootstrap/machineconfigs/`,
+byte-identical to `$RB`'s, and `setup-compliance-hub.sh` applies them. Use
+one copy.
 
 Do this while the hub is empty: each master reboots once, and drains are
 cheap with nothing running. The USBGuard MachineConfig is always applied.
@@ -887,6 +895,10 @@ wipe was described as a precondition rather than a step with an output
 *Clear*; a drive's own sanitize or crypto-erase is *Purge*, which a
 cluster holding CUI may need instead. **TODO:** confirm which level
 applies with the authorizing official.
+
+oac-infra's `infra/update-agents.yaml` already approves, labels and names an
+Agent by its MAC (from OpenStack, or `mac_addr` in `00hosts.yaml`). It has
+not been tried on these workers, so the by-hand steps below stay until it is.
 
 Approve and label them. This is how it was done the first time, picking
 by product name, and it is kept here only because the warning below is
