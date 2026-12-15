@@ -114,6 +114,8 @@ They are not one zone.
    DNS label, the HostedCluster and ManagedCluster, the oac-apps directory, and
    the Secrets Manager paths and IAM policies in moc-aws. Choose it once, before
    anything is created; ask tzumainn or Lars which form they want.
+   Every name, with the two candidate forms side by side, is in
+   [SE-DEV-NAMES.md](SE-DEV-NAMES.md), written for Lars's review.
 7. **Still open: the ADR's examples.** The ADR still shows
    `workload0-staging.se`, which prod no longer uses. Worth telling Lars, so
    the ADR matches what was built.
