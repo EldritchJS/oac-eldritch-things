@@ -71,27 +71,32 @@ in git. `platform-hardening` has `apiServerEncryption`, whose default was
 
 Hand-set state is lost at the next reconcile, so these belong in the source.
 
-| Runbook | Today | Change |
-|---|---|---|
-| 4.4 USBGuard on the hub | The script (or hand commands) pauses the pool, applies, unpauses and waits; masters, then workers | If the script becomes a verifier, ship both MachineConfigs in the install manifests, as the `98-*` ones already are: no extra hub reboot. One copy only (see section 0) |
-| 4.11a ACS taint on 4.22 | Strip four aggregation labels just before the SecuredCluster exists; OLM restores them in about three minutes | A PreSync hook on the `rhacs` app. Temporary (until an OpenShift release carries the OLMConfig field; MOC-issues #937), but every new cluster hits it |
-| 4.12 etcd backup volume | Patch the PV to `Retain`, look up the FlashBlade volume name, record it in Secrets Manager | A one-time hook in the etcd-backup chart; the commands are in its `values.yaml` |
-| 4.11, 6.5 ACS registration | Init bundle generated and applied by hand per cluster | MOC-issues #830: a cluster registration secret through the secret store. It works only for a cluster Central has not seen, so the rebuild is the test |
+| Runbook | Repo | Today | Change |
+|---|---|---|---|
+| 4.4 USBGuard on the hub | oac-infra (`hub-images` builds the install manifests); the MachineConfigs are now in oac-apps `bootstrap/` | The script (or hand commands) pauses the pool, applies, unpauses and waits; masters, then workers | If the script becomes a verifier, ship both MachineConfigs in the install manifests, as the `98-*` ones already are: no extra hub reboot. One copy only (see section 0) |
+| 4.11a ACS taint on 4.22 | oac-apps | Strip four aggregation labels just before the SecuredCluster exists; OLM restores them in about three minutes | A PreSync hook on the `rhacs` app. Temporary (until an OpenShift release carries the OLMConfig field; MOC-issues #937), but every new cluster hits it |
+| 4.12 etcd backup volume | oac-apps | Patch the PV to `Retain`, look up the FlashBlade volume name, record it in Secrets Manager | A one-time hook in the etcd-backup chart; the commands are in its `values.yaml` |
+| 4.11, 6.5 ACS registration | oac-apps | Init bundle generated and applied by hand per cluster | MOC-issues #830: a cluster registration secret through the secret store. It works only for a cluster Central has not seen, so the rebuild is the test |
 
 ## 3. Scripts
 
-| Runbook | Script | Notes |
-|---|---|---|
-| 6.2 approve and label | Use the existing `infra/update-agents.yaml`, and say so in the runbook | Matches on MAC, so it does not have the product-name hazard. First check it works for the workload0 workers (it was written for the ESI path) |
-| 4.1, 4.2, 13.1 | **One node inventory file** that renders `vars.yml`, `portworx.yaml` `nodes:` and `00hosts.yaml` | Two of the three lists in 13.1 fail silently when a node is missing. The generator quotes WWNs. `oac-infra/discovery/discovery-report` already prints the serials and MACs |
-| 13.5 CSRs | Approve only a CSR whose requestor is `node-bootstrapper` and whose CN is a known hostname | Everything else is listed, not approved |
-| 6.2, 13.2 wipe | `wipe-node.sh <ip>`, writing its record to `~/oat/wipe-records/` | Must refuse unless the host is running the live ISO. Purge versus Clear is a separate decision (MOC-issues #863) |
-| 4.10, 7, 8, 9.1, 13.8 AIDE | A roll helper: health check, pause, wait, unpause, then re-init one node at a time | **Human-triggered, not automatic.** Re-initialising blindly teaches AIDE to accept whatever changed. The most repeated manual step in the runbook |
-| 6.3, 13.6 node checks | Fold the five per-node checks into `verify.sh` | Default route, `br-storage` port and address, one nameserver, LUKS and Tang, FIPS. FIPS and LUKS+Tang overlap with the script's verify half; one of them should own it |
-| 11.1 | `resume-app-sync.sh`, the counterpart of `pause-app-sync.sh` | The runbook already notes it is missing; a paused app reports healthy |
-| 13.4 | One-time Hard Disk boot override over Redfish, and stale EFI entry cleanup | Redfish call is in 6.2 already. oac-infra's `boot-image.yaml` uses `racadm` and OpenStack, not this |
-| 13.7 | Worker retirement: cordon all, move etcd members, drain, power off, then delete the node | Destructive and rare, so last, and with confirmations |
-| 1, 2 | **Names and day-one requests:** one `<hub>` variable that prints every identifier that carries the name and drafts the ten day-one PRs and the tracking issue | The rename's real cost is the identifiers in section 1 of the runbook. Drafts only; nothing is opened without asking |
+The split: anything that touches a node before it joins a cluster (wipe,
+boot, inventory, approving Agents) belongs in oac-infra, which already has
+the power and boot playbooks, `update-agents.yaml`, the inventory and the
+discovery ISO. Anything that runs inside a cluster belongs in oac-apps.
+
+| Runbook | Repo | Script | Notes |
+|---|---|---|---|
+| 6.2 approve and label | oac-infra | Use the existing `infra/update-agents.yaml`, and say so in the runbook | Matches on MAC, so it does not have the product-name hazard. First check it works for the workload0 workers (it was written for the ESI path) |
+| 4.1, 4.2, 13.1 | oac-infra (renders `vars.yml` and `00hosts.yaml`); oac-apps for `portworx.yaml` | **One node inventory file** that renders `vars.yml`, `portworx.yaml` `nodes:` and `00hosts.yaml` | Two of the three lists in 13.1 fail silently when a node is missing. The generator quotes WWNs. `oac-infra/discovery/discovery-report` already prints the serials and MACs |
+| 13.5 CSRs | oac-infra | Approve only a CSR whose requestor is `node-bootstrapper` and whose CN is a known hostname | Everything else is listed, not approved |
+| 6.2, 13.2 wipe | oac-infra | `wipe-node.sh <ip>`, writing its record to `~/oat/wipe-records/` | Must refuse unless the host is running the live ISO. It could live in the discovery ISO (`discovery-init`) or as a playbook beside `power-control.yaml`. **Open: where the record is kept.** Today the records are files in `~/oat/wipe-records`, outside any repo, and 800-171 3.8.3 wants them kept. Purge versus Clear is a separate decision (MOC-issues #863) |
+| 4.10, 7, 8, 9.1, 13.8 AIDE | here (`tools/` or `compliance/`): needs `oc` and a person | A roll helper: health check, pause, wait, unpause, then re-init one node at a time | **Human-triggered, not automatic.** Re-initialising blindly teaches AIDE to accept whatever changed. The most repeated manual step in the runbook |
+| 6.3, 13.6 node checks | here, in `verify.sh` | Fold the five per-node checks into `verify.sh` | Default route, `br-storage` port and address, one nameserver, LUKS and Tang, FIPS. FIPS and LUKS+Tang overlap with the script's verify half; one of them should own it |
+| 11.1 | oac-apps, next to `pause-app-sync.sh` | `resume-app-sync.sh`, the counterpart of `pause-app-sync.sh` | The runbook already notes it is missing; a paused app reports healthy |
+| 13.4 | oac-infra | One-time Hard Disk boot override over Redfish, and stale EFI entry cleanup | Redfish call is in 6.2 already. oac-infra's `boot-image.yaml` uses `racadm` and OpenStack, not this |
+| 13.7 | oac-infra (node and BMC work), though it also moves etcd members | Worker retirement: cordon all, move etcd members, drain, power off, then delete the node | Destructive and rare, so last, and with confirmations |
+| 1, 2 | here: it spans repos | **Names and day-one requests:** one `<hub>` variable that prints every identifier that carries the name and drafts the ten day-one PRs and the tracking issue | The rename's real cost is the identifiers in section 1 of the runbook. Drafts only; nothing is opened without asking |
 
 ## 4. Leave manual, on purpose
 
