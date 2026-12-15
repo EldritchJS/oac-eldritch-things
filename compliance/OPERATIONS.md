@@ -68,6 +68,7 @@ The cadences marked *[decide]* are drafts in [PATCHING.md](PATCHING.md)
 | Building a hub, or re-syncing `hub-portworx` | Check the hub's infrastructure first | `tests/hub-preflight.sh` |
 | Changing the TLS profile | Measure what clients use before changing it | `lib/tls-probe.py`, [PLAYBOOK.md](PLAYBOOK.md) Phase 11 |
 | GPU tests | Leave no GPU claimed: MOC bills claimed GPUs | `cluster-acceptance.sh` checks last; `vms/gpu/cleanup.sh` |
+| Rebuilding a hosted cluster under its own name (a downgrade, or a fresh start) | Follow the order in the runbook: the old router's LoadBalancer Service, the OIDC keys and the ACS registration all outlive the cluster | [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md) §6.7 |
 | Removing a cluster | Wipe its nodes before they are reused anywhere | [BUILD.md](BUILD.md) Part 2 §5 |
 | Replacing or adding a hub worker | Name the node in `vars.yml` and `portworx.yaml` **before** it boots: a missing entry in either one leaves the node Ready and silently broken. Install by the UPI path, approve its CSRs by hand, then check the five things that Ready does not cover. Retire the old worker only afterwards, moving hosted etcd first and powering the machine off before deleting its `Node` | [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md) §13 |
 

@@ -1275,6 +1275,45 @@ POA&M as the hub, and `configure-network-policies-namespaces` for the
 namespaces whose traffic has not been measured yet. Archive the first
 results as that cluster's baseline.
 
+### 6.7 Rebuilding a hosted cluster under its own name
+
+A hosted cluster cannot go back to an older release, so a downgrade is a
+rebuild. Done for andalusia on 2026-12-15 (5.0.4 back to 4.22.22); it took
+about two hours because of the three leftovers below (MOC-issues #946). Each
+is also a row in the known-failures table (section 9).
+
+**Tear down, in this order:**
+
+1. Delete the HostedCluster (and its NodePools) from the hub, and wait until
+   its namespace `clusters-<name>` is gone on the hub.
+2. **On the infra cluster, delete any LoadBalancer Service still in
+   `clusters-<name>`** (`oc -n clusters-<name> get svc`). The old router's
+   Service keeps the only address in the `<name>-ingress` MetalLB pool, and
+   the new cluster's router stays `<pending>` with `AllocationFailed: no
+   available IPs`. If the new Service still shows `<pending>` after the
+   address frees, delete the two `kubevirt-cloud-controller-manager` pods in
+   `clusters-<name>` on the hub.
+3. Delete the ManagedCluster, and delete the cluster from Central
+   (`DELETE /v1/clusters/<id>`). Central refuses a registration secret for a
+   cluster it already knows (4.10).
+
+**Bring up, in this order:**
+
+1. Let the ApplicationSet create the HostedCluster from git.
+2. Upload the OIDC keys with `-f` as soon as the API answers (6.4), before
+   external-secrets and cert-manager start failing.
+3. Make a registration secret for the new cluster
+   (`roxctl central crs generate <name> --max-clusters 1 --valid-for 24h`),
+   put it in `stackrox/cluster-registration-secret`, and apply the 4.11a
+   recovery (strip the four role labels, delete the SecuredCluster) so the
+   operator does not taint it.
+4. If `<name>-namespace-guardrails-app` fails with `namespaces
+   "open-cluster-management-addon-observability" not found`, create that
+   namespace in the new cluster and start a new sync of the app. It waits on
+   a label that needs the ingress certificate, which needs the egress policy
+   the app creates.
+5. Rescan, run `tests/verify.sh`, and replace `tests/baseline-<name>.txt`.
+
 ---
 
 ## 7. A GPU hypervisor cluster
@@ -1572,7 +1611,8 @@ compliant-dev-infra 2026-11-27:
 OAuth, so **this credential cannot be revoked by disabling an SSO account,
 and it does not expire on any useful horizon.** Control over it is custody
 of the file plus detection of its use. Do not write a procedure that
-implies it can be switched off.
+implies it can be switched off. Invalidating it means regenerating the
+client CA (KB 7144361); how, and at what cost, is MOC-issues #945.
 
 ### 11.3 Recording, which needs nothing new
 
