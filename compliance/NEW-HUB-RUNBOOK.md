@@ -2066,3 +2066,13 @@ they last changed on 2026-12-03, after the worker replacement.
   several ([tests/operator-fips-inventory.md](tests/operator-fips-inventory.md)).
 - **TODO:** a walk-through by someone who has not built a hub before, and
   fixes for whatever is unclear.
+- **Open, andalusia (2026-12-15):** `verify.sh` T-27 fails for
+  `openshift-cluster-observability-operator/observability-operator`: no
+  Prometheus target. Prometheus is refused permission to list services and
+  endpoints in that namespace because the `prometheus-k8s` Role and RoleBinding
+  are missing. On compliant-dev-workload0 the observability operator creates
+  them (owner: its own Service, applied 2026-12-15 22:12, with no restart
+  of its pod); on the rebuilt andalusia it has not, and restarting the
+  operator did not help. Same operator version (1.5.6). Not fixed by hand,
+  because the operator owns the objects. Recheck on 2026-12-16; if still
+  missing, find what makes the operator create them.
