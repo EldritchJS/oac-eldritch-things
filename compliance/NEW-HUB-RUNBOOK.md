@@ -1134,7 +1134,12 @@ cat /proc/sys/crypto/fips_enabled'
 - **`br-storage` exists with the uplink as a port.** `brif/` should list
   the storage NIC and a veth. A bridge with no port is the portworx list
   failure in 13.1, which reaches nothing and reports nothing.
-- **One nameserver.** The storage port must add none.
+- **The storage port adds no nameserver.** Do not count them: a healthy
+  node's `/etc/resolv.conf` holds one to three (measured 2026-12-15: one on
+  workload0, two on the dev and SE hubs' workers and on se-core, three on the
+  dev hub's masters). What matters is `ipv4.ignore-auto-dns` being `yes` on
+  `br-storage`, as above. `verify.sh -t t36` checks the default route, the
+  bridge and both settings on every node.
 - **LUKS2 over Tang on root, and `fips_enabled` 1.**
 
   **Nothing turns root encryption on for a hosted cluster's workers except

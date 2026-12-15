@@ -983,6 +983,19 @@ for p in /proc/[0-9]*; do
   uid=$(grep -o "pod[0-9a-f]\{8\}[0-9a-f_-]*" $p/cgroup 2>/dev/null | head -1 | sed "s/^pod//" | tr _ -)
   echo "NONRHELCRYPTO=${uid:-host} $lib $(cat $p/comm 2>/dev/null)"
 done
+# Network (T-36): the default route, and the storage bridge.
+echo DEFROUTES=$(ip -4 route show default | wc -l)
+echo DEFDEV=$(ip -4 route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | sort -u | tr "\n" " ")
+[ -d /sys/class/net/br-ex ] && echo BREX=1 || echo BREX=0
+if [ -d /sys/class/net/br-storage ]; then
+  echo BRS=1
+  echo BRPORTS=$(ls /sys/class/net/br-storage/brif 2>/dev/null | tr "\n" " ")
+  echo BRADDR=$(ip -4 -o addr show br-storage | wc -l)
+  echo BRNEVER=$(nmcli -g ipv4.never-default connection show br-storage 2>/dev/null)
+  echo BRNODNS=$(nmcli -g ipv4.ignore-auto-dns connection show br-storage 2>/dev/null)
+else
+  echo BRS=0
+fi
 echo END=1
 '
 node_probe() {
@@ -1887,6 +1900,63 @@ run_t35() {
   [ "$any" = 0 ] && ok "no SecuredCluster or Central is tainted"
 }
 
+# --------------------------------------------------------------- T-36 ------
+# Node network, the part that fails silently (runbook 6.3, 13.6). Two
+# defaults after a reboot put br-ex on the wrong NIC; an empty br-storage
+# is "up" and reaches nothing. Evaluated from the node probe, so it costs
+# no extra oc debug. The bridge is required only on a node that has a
+# br-storage NodeNetworkConfigurationPolicy: other nodes (a hub's masters)
+# can carry an empty one left by a pod, which is not a fault. A raw
+# nameserver count is not checked: it is 1 to 3 on healthy nodes. What
+# matters is that the storage port adds none (ignore-auto-dns).
+t36_eval() { # t36_eval <node> <bridge expected 0|1> <probe output>
+  local n="$1" want="$2" out="$3" routes dev brex
+  routes=$(echo "$out" | sed -n 's/^DEFROUTES=//p')
+  dev=$(echo "$out" | sed -n 's/^DEFDEV=//p' | sed 's/ *$//')
+  brex=$(echo "$out" | sed -n 's/^BREX=//p')
+  if [ "$routes" != 1 ]; then
+    bad "$n  $routes default routes (${dev:-none}), want exactly one: the storage port is probably handing out a gateway"
+  elif [ "$brex" = 1 ] && [ "$dev" != br-ex ]; then
+    bad "$n  the default route is via $dev, not br-ex"
+  else
+    ok "$n  one default route, via $dev"
+  fi
+  local brs ports addr never nodns phys
+  brs=$(echo "$out" | sed -n 's/^BRS=//p')
+  if [ "$want" = 1 ] && [ "$brs" != 1 ]; then
+    bad "$n  has a br-storage policy but no br-storage bridge"; return
+  fi
+  [ "$brs" = 1 ] || return
+  if [ "$want" != 1 ]; then
+    info "$n  br-storage exists with no policy for this node; not checked"; return
+  fi
+  ports=$(echo "$out" | sed -n 's/^BRPORTS=//p')
+  addr=$(echo "$out" | sed -n 's/^BRADDR=//p')
+  never=$(echo "$out" | sed -n 's/^BRNEVER=//p')
+  nodns=$(echo "$out" | sed -n 's/^BRNODNS=//p')
+  phys=$(echo "$ports" | tr ' ' '\n' | grep -v -e '^veth' -e '^$' | tr '\n' ' ')
+  if [ -z "$phys" ]; then bad "$n  br-storage has no uplink (ports: ${ports:-none}); an empty bridge is up and reaches nothing (13.1)"
+  elif [ "${addr:-0}" -lt 1 ]; then bad "$n  br-storage has uplink ${phys}but no IPv4 address"
+  elif [ "$never" != yes ] || [ "$nodns" != yes ]; then
+    bad "$n  br-storage ipv4.never-default='${never:-?}' ignore-auto-dns='${nodns:-?}', want yes and yes (6.3: the policy's auto-gateway and auto-dns false)"
+  else ok "$n  br-storage: uplink ${phys}, address, never-default, ignore-auto-dns"; fi
+}
+
+run_t36() {
+  hdr "T-36  Node network: one default route, a working storage bridge (runbook 6.3, 13.6)"
+  if is_hosted && [ "$(oc get infrastructure cluster -o jsonpath='{.status.platformStatus.type}' 2>/dev/null)" = KubeVirt ]; then
+    skip "KubeVirt hosted cluster: its workers are VMs on the hypervisor"; return
+  fi
+  local n out want nncp_hosts=""
+  nncp_hosts=$(oc get nncp -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.nodeSelector.kubernetes\.io/hostname}{"\n"}{end}' 2>/dev/null | awk '$1 ~ /^br-storage/ {print $2}')
+  [ -z "$nncp_hosts" ] && info "no br-storage NodeNetworkConfigurationPolicy: only the default route is checked"
+  for n in $(oc get nodes -o jsonpath='{.items[*].metadata.name}'); do
+    out=$(node_probe "$n") || { bad "$n  could not run the node probe"; continue; }
+    want=0; echo "$nncp_hosts" | grep -qx "$n" && want=1
+    t36_eval "$n" "$want" "$out"
+  done
+}
+
 # ---------------------------------------------------------------- main -----
 command -v oc >/dev/null || { echo "oc not found" >&2; exit 2; }
 oc whoami >/dev/null 2>&1 || { echo "not logged in (set KUBECONFIG)" >&2; exit 2; }
@@ -1907,7 +1977,7 @@ fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35"
+ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t36"
 # No GPUs and no GPU Operator: the GPU tests have nothing to check.
 HAS_GPU=0
 { oc get ns "$GPU_NS" >/dev/null 2>&1 || [ -n "$(oc get nodes -l nvidia.com/gpu.present=true -o name 2>/dev/null)" ]; } && HAS_GPU=1
