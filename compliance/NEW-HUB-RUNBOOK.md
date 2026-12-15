@@ -1605,7 +1605,7 @@ compliant-dev-infra 2026-11-27:
 | Kind | client certificate, not a password |
 | Subject | `O = system:masters, CN = system:admin` |
 | Issuer | `admin-kubeconfig-signer` |
-| Expires | **2036-11-15** |
+| Expires | **2036-11-15** (compliant-dev-infra). Measured 2026-12-15: the kubeconfigs we hold for compliant-dev-workload0 and andalusia expire 2027-11-19 and 2027-12-15 |
 
 `system:masters` bypasses authorization and a client certificate bypasses
 OAuth, so **this credential cannot be revoked by disabling an SSO account,
@@ -1613,6 +1613,58 @@ and it does not expire on any useful horizon.** Control over it is custody
 of the file plus detection of its use. Do not write a procedure that
 implies it can be switched off. Invalidating it means regenerating the
 client CA (KB 7144361); how, and at what cost, is MOC-issues #945.
+
+**Invalidating it, self-managed clusters (the hub, se-core).** Red Hat's
+KB 7144361 (needs a login) does it in four parts: back up the kubeconfig,
+the `node-kubeconfigs` secret and the CA ConfigMaps; generate a new
+`system:admin` kubeconfig with `oc`, which also creates a new signing CA and
+adds it to `openshift-config/admin-kubeconfig-client-ca`; remove the old CA
+from that ConfigMap, which rolls out a new control-plane revision; check that
+the old kubeconfig now answers `Unauthorized`, and approve any pending node
+CSRs. It warns that a mistake loses access and the cluster is reinstalled, and
+its fallback is an OAuth user with `cluster-admin`, so the SSO group binding
+(11.4) must exist and have been used first. Not rehearsed here: we have no
+disposable self-managed cluster. The objects it edits exist on
+compliant-dev-infra (checked 2026-12-15).
+
+**Hosted clusters: the KB does not apply, and the shared kubeconfig cannot
+be invalidated.** A hosted cluster has none of those objects. Its admin
+kubeconfig is signed by `system-admin-signer`, a secret in the hosted control
+plane namespace on the hub, and nothing found revokes that signer. What can
+be revoked is HyperShift's own break-glass credential, which has separate
+signers (`customer-system-admin-signer`, `sre-system-admin-signer`, about
+seven days) and an API on the hub. Rehearsed on andalusia 2026-12-15
+(MOC-issues #945). Run on the hub, with `<c>` the cluster name:
+
+```
+openssl genrsa -out key.pem 2048
+openssl req -new -key key.pem -out req.csr \
+  -subj "/CN=system:customer-break-glass:<who>/O=system:masters"
+```
+
+Then a CertificateSigningRequest with `signerName:
+hypershift.openshift.io/clusters-<c>.customer-break-glass`, `usages: [client
+auth]`, `expirationSeconds: 86400` and `request:` the base64 of `req.csr`,
+and, in `clusters-<c>`, a `CertificateSigningRequestApproval`
+(`certificates.hypershift.openshift.io/v1alpha1`) with the same name as the
+CSR. The certificate is in the CSR's `status.certificate` within seconds. The
+CommonName must start with `system:customer-break-glass:` or the CSR fails
+with `SignerValidationFailure`; the name is what the audit log shows.
+Build a kubeconfig from the cluster's server and CA and the new key and
+certificate. To revoke every credential from that signer:
+
+```
+apiVersion: certificates.hypershift.openshift.io/v1alpha1
+kind: CertificateRevocationRequest
+metadata: {name: <name>, namespace: clusters-<c>}
+spec: {signerClass: customer-break-glass}
+```
+
+Done when it reports `PreviousCertificatesRevoked=True`: about three minutes
+on andalusia, and until then the old credential still works. After that it
+answers `Unauthorized`. The shared kubeconfig and the cluster were
+untouched. Revocation is per signer class, so it ends every break-glass
+credential at once, and it does not touch `system-admin-signer`.
 
 ### 11.3 Recording, which needs nothing new
 
