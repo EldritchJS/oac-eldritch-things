@@ -5,7 +5,20 @@ compliant-dev-infra hub, from OpenShift 4.22 to 5.x as the first 5.x cluster.
 Written 2026-12-11, updated 2026-12-12 with what was run. Where a section
 still reads as a plan, its status line says what happened.
 
-Status, 2026-12-12:
+Status, 2026-12-15: ended. The 5.0 test showed that tlshd can run on the
+host with `ktls-utils` layered, without our own image. It also showed that a
+hosted cluster cannot go back, and the first GPU worker to boot on 5.0 (RHEL
+10.2, kernel 6.12) crash-looped the NVIDIA driver container: its load script
+runs `modprobe -a i2c_core ...` and `i2c_core` is built into that kernel, so
+no GPU came up. andalusia is being rebuilt on 4.22.22 (oac-apps #430), a new
+cluster with the old name. The hub stays on ACM and MCE 5.0.1, which hosts
+hosted clusters down to 4.14. What the experiment left on the hub: the
+by-hand edit of the `kubevirtmachines` CRD (see the troubleshooting table in
+NEW-HUB-RUNBOOK.md), which still protects node replacement on every hosted
+cluster there, and the public `ghcr.io/cci-moc/rhcos-ktls-overlay` image,
+which is the #780 exception and has no use now.
+
+Status, 2026-12-12 (before that):
 
 - The hub's MCE and ACM are on 5.0.1 and `andalusia` is on OpenShift 5.0.4
   (Stage 1 result).
