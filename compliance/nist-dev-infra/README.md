@@ -12,7 +12,7 @@ are added by hand, from the fork:
 | `workload-stage-a.yaml` to `workload-stage-d.yaml` (here) | The same for nist-dev-workload0: the hub's Argo delivers each stage to the workload cluster |
 
 To rebuild this hub and workload0 from these records, see
-[RUNBOOK.md](RUNBOOK.md); for a new hub, [../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md).
+[RUNBOOK.md](RUNBOOK.md); for a new hub, [../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md).
 
 This is a test setup. A compliant hub would get its compliance charts as an
 `apps/<hub>/` drop-in from the repo it already reads (BUILD.md Part 1 step 4).

@@ -4,7 +4,7 @@
 #
 # The broad gap is the Compliance Operator's
 # configure-network-policies-namespaces, carried as an accepted baseline
-# failure on both clusters (NEW-HUB-RUNBOOK 4.14, "TBD for production"):
+# failure on both clusters (HUB-AND-CLUSTER-RUNBOOK 4.14, "TBD for production"):
 # most of these are operator-managed, and a policy written before their
 # traffic is measured cuts a hub component off. ACS's Network Graph records
 # the observed flows to write them from. What is NOT accepted is a

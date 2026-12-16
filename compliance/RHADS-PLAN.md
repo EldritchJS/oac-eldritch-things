@@ -76,7 +76,7 @@ Pick one. This is a team decision; the recommendation is A.
 
 ### A. Build the replacement compliant hub (recommended)
 
-The plan already exists: [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md) and
+The plan already exists: [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md) and
 [nist-dev-infra/RUNBOOK.md](nist-dev-infra/RUNBOOK.md), the nist-dev-infra
 replacement on new nodes. RHADS then goes on a hosted cluster of that hub,
 built FIPS and hardened by the hub's charts like nist-dev-workload0 was.
@@ -142,7 +142,7 @@ is rebuilt.
 
 #### B2 steps that differ from nist-dev-infra's build
 
-The full procedure is [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md)
+The full procedure is [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md)
 (sections 0 to 2), following oac-apps `docs/infra-cluster-deployment.md`.
 Section 0 lists what the new name changes in each repo.
 
@@ -164,7 +164,7 @@ Section 0 lists what the new name changes in each repo.
   established, and the hardware it was seen on is being retired (MOC-issues
   #870, #851). The R440s have 48 CPUs, run uncapped on compliant-dev-infra and
   are steady. BUILD.md step 5 has the detail.
-- **The runbook:** [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md),
+- **The runbook:** [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md),
   drafted from nist-dev-infra's for oac-prod-infra's layout, with etcd encryption from
   install. nist-dev-infra's documents stay as the record of the first
   build.

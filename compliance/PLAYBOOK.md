@@ -4,7 +4,7 @@
 larger clusters. jetty is the worked example; this document is the method.*
 
 On a hub, oac-apps main now deploys all of this as charts (since
-2026-11-24; [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md) 3.7): this document
+2026-11-24; [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md) 3.7): this document
 is the method behind them.
 
 Status: **draft, reviewed 2026-10-09.** Phase 14 is *pending*: audit

@@ -14,7 +14,7 @@ no GPU came up. andalusia is being rebuilt on 4.22.22 (oac-apps #430), a new
 cluster with the old name. The hub stays on ACM and MCE 5.0.1, which hosts
 hosted clusters down to 4.14. What the experiment left on the hub: the
 by-hand edit of the `kubevirtmachines` CRD (see the troubleshooting table in
-NEW-HUB-RUNBOOK.md), which still protects node replacement on every hosted
+HUB-AND-CLUSTER-RUNBOOK.md), which still protects node replacement on every hosted
 cluster there, and the public `ghcr.io/cci-moc/rhcos-ktls-overlay` image,
 which is the #780 exception and has no use now.
 

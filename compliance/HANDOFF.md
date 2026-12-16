@@ -135,7 +135,7 @@ compliance charts yet: once they merge, one PR wires them to #195's marker
 ### 1. The replacement compliant hub
 
 - **Next:** someone other than the author builds it on new nodes from
-  [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md), with etcd encryption from
+  [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md), with etcd encryption from
   install. Neither runbook has been run end to end.
 - **Needs first:** the charts merged and wired (above), and the
   prerequisites in BUILD.md P1 to P11.

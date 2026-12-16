@@ -1255,7 +1255,7 @@ run_t24() {
 # pair our guardrails render, and HyperShift's all-pods allow policies in
 # a clusters-* namespace all close the direction they name. Namespaces in
 # networkpolicy-default-deny-accepted.txt WARN (the recorded gap, see
-# NEW-HUB-RUNBOOK 4.14); anything else FAILs. Found missing by the AI UAT
+# HUB-AND-CLUSTER-RUNBOOK 4.14); anything else FAILs. Found missing by the AI UAT
 # Harness, not by this script (MOC-issues #832).
 NP_DEFAULT_DENY_ACCEPTED="${NP_DEFAULT_DENY_ACCEPTED:-./networkpolicy-default-deny-accepted.txt}"
 run_t25() {
@@ -1883,7 +1883,7 @@ run_t34() {
 # (Tainted=True, reason UnsafeRBAC) and refuses to reconcile it, so nothing is
 # deployed and the cluster never registers. It checks only a new resource, so
 # this is what a fresh registration looks like after RHSB-2026-022 when the
-# default edit or admin ClusterRole can create a SecuredCluster. NEW-HUB-RUNBOOK
+# default edit or admin ClusterRole can create a SecuredCluster. HUB-AND-CLUSTER-RUNBOOK
 # 4.11a has the recovery.
 run_t35() {
   hdr "T-35  No SecuredCluster or Central is tainted"
@@ -1895,7 +1895,7 @@ run_t35() {
     || { bad "could not list securedclusters and centrals"; return; }
   while read -r line; do
     [ -z "$line" ] && continue
-    case "$line" in *" True") any=1; bad "${line% True} is tainted: the default edit or admin ClusterRole can create a SecuredCluster (NEW-HUB-RUNBOOK 4.11a)";; esac
+    case "$line" in *" True") any=1; bad "${line% True} is tainted: the default edit or admin ClusterRole can create a SecuredCluster (HUB-AND-CLUSTER-RUNBOOK 4.11a)";; esac
   done <<< "$out"
   [ "$any" = 0 ] && ok "no SecuredCluster or Central is tainted"
 }

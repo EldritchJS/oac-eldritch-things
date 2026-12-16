@@ -7,7 +7,7 @@ experiment are marked **to verify** with the experiment number from
 
 This is the why behind each step. For the steps in order, with who acts
 and an example PR for each, see
-[NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md), the one procedure for a hub and
+[HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md), the one procedure for a hub and
 its clusters. What happened on the build it came from is in
 [compliant-dev-infra/RUNBOOK.md](compliant-dev-infra/RUNBOOK.md).
 

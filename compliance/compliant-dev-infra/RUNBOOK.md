@@ -2,7 +2,7 @@
 
 *What happened on this hub, its workload cluster and andalusia, from
 2026-11-18 on. The procedure itself is
-[../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md), which was written from
+[../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md), which was written from
 this build; read that to build a hub, and this to see what this one is
 made of and what went wrong. Open items are marked **TODO**.*
 
@@ -109,7 +109,7 @@ moc-dns, and its network in oac-infra (MOC-issues #824, closed
 
 ## 3. The hub (2026-11-18 to 19)
 
-Built as [../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) §4 describes.
+Built as [../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md) §4 describes.
 What was particular to this build:
 
 **Hardware.** The R440s: two 447 GiB SSDs each, `sda` for the install and
@@ -210,7 +210,7 @@ default route off on every cluster.
 `kubeadmin-removed` and `configure-network-policies-namespaces` (both
 scans) and `cluster-wide-proxy-set`. All eight node scans pass. What each
 one is, and why it is accepted, is in
-[../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) 4.14.
+[../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md) 4.14.
 
 nist-dev-infra reached 4 distinct rules; the fourth,
 `api-server-encryption-provider-cipher`, passes here because etcd
@@ -233,7 +233,7 @@ stay closed by the charts; if one reappears, this is what fixed it:
 
 ## 4. compliant-dev-workload0 (2026-11-19 to 20)
 
-Built as [../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) §6. oac-apps #260
+Built as [../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md) §6. oac-apps #260
 merged at 23:43 on 2026-11-19; the control plane was available at 23:49
 and both SD665s joined at 00:26 (4.22.22, FIPS on both).
 
@@ -315,7 +315,7 @@ exception.
 ## 5. GPU passthrough and andalusia (2026-11-20 to 24)
 
 workload0's H100s go to KubeVirt VMs only. The generic steps are in
-[../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) §7 and §8; the pieces are:
+[../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md) §7 and §8; the pieces are:
 
 | Piece | Where |
 |---|---|
@@ -472,7 +472,7 @@ below overlapped the MachineConfig reboot of u16, leaving the hub one
 master, so the hub's API went away; the hosted etcd members on the hub's
 workers lost their node heartbeats and workload0's etcd lost quorum. It
 recovered by itself once the nodes were back. **The lesson is now in the
-procedure** ([../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) §10):
+procedure** ([../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md) §10):
 hardware work on a hub node waits until a roll has finished, then goes
 one node at a time.
 
@@ -575,7 +575,7 @@ Certificate for already-existing cluster "andalusia"
 certificates for one that is already registered.** andalusia's
 certificates were restored from the backup and it reached Central again
 at 02:42. The approach is sound for new clusters and is written up in
-[../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) 4.11; wiring it to the
+[../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md) 4.11; wiring it to the
 secret store is MOC-issues #830, to be tried on the next new cluster
 rather than by disturbing a working one.
 
@@ -992,7 +992,7 @@ should not be read as finished when the scan stops failing.
   itself is not ours.
 - **TODO:** `podPidsLimit` for workload0's pool, oac-apps #276.
 - **TODO:** have someone other than the original builder walk through
-  [../NEW-HUB-RUNBOOK.md](../NEW-HUB-RUNBOOK.md) and fix what is unclear.
+  [../HUB-AND-CLUSTER-RUNBOOK.md](../HUB-AND-CLUSTER-RUNBOOK.md) and fix what is unclear.
 - **TODO:** ACS's scanner hits its memory limit about every 35 minutes on
   the masters; raise the limit or run fewer replicas.
 - **DONE 2026-11-25:** u17's iDRAC log has "Correctable memory error rate

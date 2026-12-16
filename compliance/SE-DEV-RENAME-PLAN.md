@@ -134,7 +134,7 @@ A cluster's name and base domain are fixed when it is installed. The hub cannot 
 renamed in place, and both hosted clusters' control planes run on it, so a rename
 is a rebuild of the whole environment, in this order:
 
-1. hub, following NEW-HUB-RUNBOOK with the new names;
+1. hub, following HUB-AND-CLUSTER-RUNBOOK with the new names;
 2. workload0, whose bare-metal workers are re-provisioned as agents;
 3. andalusia, whose VMs run on workload0.
 

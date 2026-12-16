@@ -1,6 +1,6 @@
 # What in the runbook could be automatic
 
-*Written 2026-12-15 from a read of [NEW-HUB-RUNBOOK.md](NEW-HUB-RUNBOOK.md),
+*Written 2026-12-15 from a read of [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md),
 after Tzu-Mainn suggested automating what is manual, and **audited the same
 day against oac-apps main (e5e39de) and oac-infra main**. The first version
 was written from the runbook alone and was wrong about four items. Nothing
