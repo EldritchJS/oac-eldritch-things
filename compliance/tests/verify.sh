@@ -1966,6 +1966,63 @@ run_t36() {
   done
 }
 
+# --------------------------------------------------------------- T-37 ------
+# A Loki AlertingRule that the ruler never renders is a silent no-op, the
+# same trap as T-28 for PrometheusRules, and T-28 does not look at Loki.
+# The operator turns every AlertingRule the ruler selects into a key of the
+# LokiStack's rules ConfigMap (logging-loki-rules-*); an alert that is not
+# in one of them never fires. The hub's audit rules are the detection for
+# reads of the hosted clusters' admin credentials (MOC-issues #947), which
+# cannot be revoked, so they are checked by name here.
+LOKI_ALERTS_REQUIRED="${LOKI_ALERTS_REQUIRED:-EtcdBackupJobFailed HostedClusterSecretsRead BreakGlassCertificateRequested BreakGlassCertificatesRevoked}"
+run_t37() {
+  hdr "T-37  Loki alerting rules are rendered by the ruler (AU-6)"
+  if ! oc get crd alertingrules.loki.grafana.com >/dev/null 2>&1; then
+    skip "no Loki operator here: no AlertingRule API"; return
+  fi
+  local d out
+  d=$(mktemp -d)
+  oc get alertingrule -A -o json > "$d/ar.json" 2>/dev/null || { bad "could not list AlertingRules"; rm -rf "$d"; return; }
+  oc get cm -n openshift-logging -o json > "$d/cm.json" 2>/dev/null || { bad "could not list ConfigMaps in openshift-logging"; rm -rf "$d"; return; }
+  out=$(python3 - "$d/ar.json" "$d/cm.json" "$LOKI_ALERTS_REQUIRED" <<'PYEOF'
+import json, sys
+rules = json.load(open(sys.argv[1]))["items"]
+cms = [c for c in json.load(open(sys.argv[2]))["items"] if "-rules-" in c["metadata"]["name"]]
+required = sys.argv[3].split()
+rendered = "\n".join("\n".join((c.get("data") or {}).values()) for c in cms)
+declared = set()
+for r in rules:
+    for g in r["spec"].get("groups", []):
+        for x in g.get("rules", []):
+            if x.get("alert"):
+                declared.add(x["alert"])
+if not rules:
+    print("INFO\tno AlertingRules on this cluster")
+    sys.exit(0)
+nbad = 0
+for a in sorted(declared):
+    if ("alert: " + a) not in rendered:
+        print("FAIL\tAlertingRule alert %s is declared but not in the ruler's rules ConfigMap: it never fires" % a)
+        nbad += 1
+for a in required:
+    if a not in declared:
+        print("FAIL\trequired alert %s has no AlertingRule" % a)
+        nbad += 1
+print("COUNT\t%d\t%d" % (len(declared), nbad))
+PYEOF
+)
+  rm -rf "$d"
+  local n=0 nb=0 lvl a b
+  while IFS=$'\t' read -r lvl a b; do
+    case "$lvl" in
+      INFO) info "$a" ;;
+      FAIL) bad "$a" ;;
+      COUNT) n=$a; nb=$b ;;
+    esac
+  done <<< "$out"
+  [ "$nb" = 0 ] && [ "$n" -gt 0 ] && ok "all $n Loki alert(s) rendered by the ruler"
+}
+
 # ---------------------------------------------------------------- main -----
 command -v oc >/dev/null || { echo "oc not found" >&2; exit 2; }
 oc whoami >/dev/null 2>&1 || { echo "not logged in (set KUBECONFIG)" >&2; exit 2; }
@@ -1986,7 +2043,7 @@ fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t36"
+ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t36 t37"
 # No GPUs and no GPU Operator: the GPU tests have nothing to check.
 HAS_GPU=0
 { oc get ns "$GPU_NS" >/dev/null 2>&1 || [ -n "$(oc get nodes -l nvidia.com/gpu.present=true -o name 2>/dev/null)" ]; } && HAS_GPU=1

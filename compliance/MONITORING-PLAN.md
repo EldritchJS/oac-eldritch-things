@@ -1,0 +1,113 @@
+# Detection and alerting on the compliant clusters: what fires, what does not, what to build
+
+Written 2026-12-16 from the live clusters. The question is whether we have a
+way of detecting a problem and firing an alert for it. Who reads the alert,
+and when, is a separate question and is not covered here. Facts below were
+read from compliant-dev-infra (the hub), compliant-dev-workload0 and
+andalusia on that date; "not checked" means what it says.
+
+## 1. How an alert leaves a cluster
+
+| Path | Evaluated by | Delivered by | Works today |
+|---|---|---|---|
+| A | The platform Prometheus (rules in `openshift-*` namespaces that it monitors, and ACM's) | MCO sends to the hub's ACM observability Alertmanager over mTLS; its route sends `critical`, `warning` and `info` to `slack-alerts1` (5 minute first wait, one day repeat) and the Watchdog heartbeat to `slack-alerts1-heartbeat` | Yes |
+| B | The Loki ruler (`AlertingRule`, `audit` and `infrastructure` tenants) | The hub's `alertmanager-main`: `source = loki` goes to `slack-alerts1`. Its `Default` and `Critical` receivers have no destination | Yes |
+| C | Thanos Ruler, for rules in user namespaces (including `cert-manager`, `etcd-backup`, `clusters-*`) and the harness's `UatTestFailed` | Nothing: the target is reset by Argo and never set for the Thanos Ruler (MOC-issues #860, oac-apps #355) | **No, until #355 or an equivalent merges** |
+
+Path C is the finding. On the hub, these rule groups are loaded by the Thanos
+Ruler and so do not arrive: `CertManagerCertificateNotReady` and
+`...ExpiringSoon`, `EtcdBackupStale`, and per hosted cluster `AuditLogError`,
+the OVN alerts and the subnet allocation alerts. The ones on path A are ACM
+Search, ACM observability, `NonCompliant`, `NodeHasIntegrityFailure`,
+`ArgoCDSyncAlert`, the 22 logging alerts and the 6 LVMS storage alerts.
+`EtcdBackupJobFailed` is on path B.
+
+We do not rely on #355. New detection goes on path A or B. Anything on path C
+is written down as pending, not counted as working.
+
+## 2. What detects what
+
+`verify.sh` (T-xx) and the harness (T-xx on a spoke, H-xx on the hub) read
+state when they run. "Alert" means a rule evaluates continuously on path A
+or B.
+
+| Condition | Alert (A/B) | Scheduled harness | Only `verify.sh` |
+|---|---|---|---|
+| Compliance scans regress (T-03) | `NonCompliant`, coarse: fires for any finding | T-03 | baseline comparison |
+| File integrity (T-16) | `NodeHasIntegrityFailure` | T-16 | |
+| Audit forwarding broken (T-22) | the 22 logging alerts | T-22 | |
+| Loki audit rule did not load | | | T-37 (new) |
+| etcd backups (T-14) | `EtcdBackupJobFailed` (B); `EtcdBackupStale` is path C | T-14, H-04 | |
+| Certificates expiring | path C only | | |
+| Argo CD apps out of sync | `ArgoCDSyncAlert` | | |
+| Hosted API server audit path (H-02), NodePools (H-06) | | H-02, H-06 | T-29 |
+| FIPS mode, FIPS images and processes (T-01, T-18, T-31 to T-33) | | T-01, T-18; T-31 to T-33 in harness PR #31 | |
+| Registry allowlist, SCC exceptions (T-10, T-11) | | T-10, T-11 | |
+| NFS over TLS, effective TLS, disks and Tang (T-13, T-15, T-19) | | T-13, T-15, T-19 | |
+| GPU claims, modality, unrequested GPUs (T-06, T-07, T-17, T-30) | | T-06, T-07, T-17 | T-30 |
+| Default-deny NetworkPolicies (T-25) | | | T-25 |
+| Alerts have a destination, scrapes and rules work (T-26 to T-28) | | | T-26, T-27, T-28 |
+| SecuredCluster or Central tainted or writable by editors (T-34, T-35) | | PR #33 | T-34, T-35 |
+| Node default route and storage bridge (T-36) | | PR #36 | T-36 |
+| **Reads of the hosted clusters' admin kubeconfig and signing keys** | **new, path B** (#947) | | |
+| **Break-glass certificates requested or revoked** | **new, path B** (#947) | | |
+
+The harness runs on a schedule only on compliant-dev-workload0 (a
+`uat-scheduled` Deployment). The hub and andalusia have none. Its results
+become an alert through `UatTestFailed`, a user-workload rule, so they are on
+path C as well.
+
+## 3. What this change adds
+
+- `charts/audit-logging` (oac-apps, branch `audit-secret-read-alerts`): three
+  Loki rules on the audit tenant, for every hub with `logAlerts` on.
+  `HostedClusterSecretsRead` fires on a get, list or watch of secrets in
+  `clusters` and `clusters-<name>` by anyone outside the readers measured on
+  the hub (kubelets, each control plane's service accounts, the HyperShift and
+  ACM addon agents, external-secrets, prometheus-operator, the openshift-apiserver,
+  the garbage collector). `system:admin` is not allowed on purpose: it is a
+  person with the shared hub kubeconfig. `BreakGlassCertificateRequested` and
+  `BreakGlassCertificatesRevoked` fire on the CSR and the revocation request.
+  The rules pass Loki's admission webhook (server dry run) and, replayed over the
+  measured readers, flag only `system:admin`. Not yet fired for real.
+- `verify.sh` T-37: every Loki alert is in the ruler's rules ConfigMap, and the
+  four named above exist. It fails on the hub until the oac-apps change is
+  deployed, which is correct: the detection is not there yet.
+
+## 4. What is still missing, in order
+
+1. **Deploy the three rules, then prove them.** Read `system-admin-signer` as a
+   named user and issue and revoke a break-glass certificate on andalusia;
+   each should reach `slack-alerts1` through path B. Until one has been seen
+   arriving, the rules are written, not working.
+2. **A scheduled harness run on the hub.** The batch and cluster file exist
+   (`tests/batches/scheduled-compliance-hub.yml`, `clusters/uat-admin-hub.yml`)
+   and `setup/schedule.sh -a` starts it. It needs the hub's `uat-admin`
+   namespaces, and the hub has a `uat-admin-runner` namespace but no
+   Deployment. The harness is not in Argo, so a hand-started scheduler is lost
+   on a reconcile; decide whether Ahmed's setup scripts or a chart own it.
+3. **A way for harness failures to alert without path C.** Options, none
+   built: a Loki-style rule cannot read Pushgateway metrics; a PrometheusRule
+   the platform Prometheus loads needs a namespace it monitors; or `verify.sh`
+   output posted by the scheduled run. This is the main design question.
+4. **The hosted API servers' own audit.** A client with `system:masters` that
+   is not a control-plane component shows only there, in the `application`
+   tenant. Rules in `openshift-logging` cannot read that tenant. Measured on
+   andalusia, `system:admin` makes about 5,700 requests an hour from
+   control-plane components, so the rule must key on user agent (`oc`,
+   `kubectl`) or source address, not on the user name. A rule in the
+   `clusters-<name>` namespace may be able to read it; not tried.
+5. **Move the path C rules.** Certificate expiry and etcd backup staleness are
+   the two that matter. They need #355, or a platform-evaluated copy.
+6. **Parity.** The harness is behind `verify.sh` on T-25 to T-30 and T-34 to
+   T-37; each fix lands in both.
+
+## 5. Decisions needed
+
+- Whether path C is accepted as pending, or the cert-manager and etcd rules
+  get a path A or B copy now.
+- Who owns the harness scheduler on the hub, and whether it goes in git.
+- Whether a break-glass request alert should be `warning` (now) or `info`.
+- The allowed-readers list is from about three hours of audit on one hub. It
+  needs a few days of Loki data before it is trusted, and the same list is
+  assumed to hold on se-prod-hub (not checked).
