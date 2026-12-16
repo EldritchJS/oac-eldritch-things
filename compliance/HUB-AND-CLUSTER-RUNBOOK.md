@@ -347,8 +347,8 @@ Fetch the kubeconfig the build stored, and keep it out of every repo:
 ```
 
 **Check FIPS on every node.** oac-apps `bootstrap/setup-compliance-hub.sh`
-(#412) runs this check, the Tang check below, the etcd patch after it and
-4.4's USBGuard in one go; it has not been used for a build recorded here, and
+(#412) runs this check, the Tang check below and 4.4's USBGuard in one go
+(no longer the etcd patch: that is chart values now, see below); it has not been used for a build recorded here, and
 its shape is changing (oac-apps #426, RUNBOOK-AUTOMATION.md). The steps are
 kept by hand below. If any check fails, reinstall:
 
