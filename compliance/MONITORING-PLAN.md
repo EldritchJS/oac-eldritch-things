@@ -88,7 +88,9 @@ path C as well.
 
 ## 4. What is still missing, in order
 
-1. **Deploy the three rules, then prove them.** Read `system-admin-signer` as a
+1. **Deploy the rules, then prove them.** (Proved by hand on
+   compliant-dev-infra 2026-12-16, then removed; see item 4. Redo after the
+   PRs deploy.) Read `system-admin-signer` as a
    named user and issue and revoke a break-glass certificate on andalusia;
    each should appear as a firing alert in `alertmanager-main`. That is the
    proof: that we can generate the alert. Where alerts then go is the
@@ -115,10 +117,20 @@ path C as well.
    `system:admin` or a break-glass user from outside that network
    (`HostedClusterAdminFromOutside`), and a break-glass user from anywhere
    (`HostedClusterBreakGlassUsed`). Over 24 hours of real logs on two
-   clusters it flagged only human use. It has not been evaluated by the
-   ruler or fired. It needs a hosted cluster's namespace to exist, so it
-   lives in the `hosted-cluster` chart, on for compliant-dev-infra only;
-   se-prod-hub is not checked.
+   clusters it flagged only human use. Tried by hand on compliant-dev-infra
+   (2026-12-16) and then removed: the ruler reads only the logging namespace
+   unless the LokiStack's `rules.namespaceSelector` lists more, so the rule
+   was accepted but not rendered, and T-37 failed on it; with the selector
+   set (chart value `logAlerts.ruleNamespaces`) it rendered. Reading
+   `system-admin-signer`, issuing and using a break-glass certificate, and
+   revoking it each appeared as an active alert in `alertmanager-main`
+   within about two minutes (`HostedClusterSecretsRead`,
+   `BreakGlassCertificateRequested`, `HostedClusterBreakGlassUsed`,
+   `HostedClusterAdminFromOutside`, `BreakGlassCertificatesRevoked`). It
+   needs a hosted cluster's namespace to exist, so it lives in the
+   `hosted-cluster` chart, on for compliant-dev-infra and se-prod-hub (the
+   latter measured, not tried). Each new hosted cluster's namespace must be
+   added to `ruleNamespaces`.
 5. **Move the path C rules.** Certificate expiry and etcd backup staleness are
    the two that matter. They need #355, or a platform-evaluated copy.
 6. **Parity.** The harness is behind `verify.sh` on T-25 to T-30 and T-34 to
