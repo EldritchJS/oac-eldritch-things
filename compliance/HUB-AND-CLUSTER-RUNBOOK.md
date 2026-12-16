@@ -1683,7 +1683,10 @@ does not see GET requests, so reads of those secrets cannot be narrowed in
 any practical way. Anyone who can read them can sign a new admin certificate
 from `system-admin-signer` (not tried), so deleting `admin-kubeconfig`
 would not remove the ability, and a copy already taken stays valid until the
-certificate expires. The break-glass credential is therefore for accountable,
+certificate expires. Deleting both hub copies of the kubeconfig on andalusia
+(2026-12-16) brought both back within 10 seconds with identical contents, and
+the control-plane components use that identity continuously (about 5,700
+requests an hour), so it cannot be discarded. The break-glass credential is therefore for accountable,
 revocable, named human access (11.3). It is not a defence against someone
 with secret read on the hub. The controls that remain are who holds that
 access, and detection: the hub audit profile `WriteRequestBodies` logs each
