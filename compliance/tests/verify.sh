@@ -1679,6 +1679,7 @@ import json, re, sys
 pods = json.load(open(sys.argv[1]))["items"]
 rh = sys.argv[3].split()
 def norm(i): return i.replace("/library/", "/", 1) if i.startswith("docker.io/library/") else i
+def under(i, k): return i == k or i.startswith(k.rstrip("/") + "/")
 acc = {}
 try:
     for line in open(sys.argv[2]):
@@ -1690,6 +1691,10 @@ except FileNotFoundError:
     pass
 seen = {}
 for p in pods:
+    # Only pods that are or will be running: a finished Job's image is not
+    # running, so it cannot fail the check.
+    if p.get("status", {}).get("phase") in ("Succeeded", "Failed"):
+        continue
     for c in p["spec"].get("containers", []) + p["spec"].get("initContainers", []):
         img = c["image"]
         if any(img.startswith(x) for x in rh):
@@ -1697,7 +1702,7 @@ for p in pods:
         base = norm(re.sub(r"(@sha256:[0-9a-f]+|:[^/:@]+)$", "", img))
         seen.setdefault(base, set()).add(p["metadata"]["namespace"])
 for base, nss in sorted(seen.items()):
-    key = next((k for k in sorted(acc, key=len, reverse=True) if base.startswith(k)), None)
+    key = next((k for k in sorted(acc, key=len, reverse=True) if under(base, k)), None)
     where = ",".join(sorted(nss))[:60]
     if key is None:
         print("FAIL\t%s (%s): no recorded FIPS decision" % (base, where))
@@ -1735,6 +1740,7 @@ import json, sys
 img = json.load(open(sys.argv[1]))
 pods = json.load(open(sys.argv[2]))["items"]
 def norm(i): return i.replace("/library/", "/", 1) if i.startswith("docker.io/library/") else i
+def under(i, k): return i == k or i.startswith(k.rstrip("/") + "/")
 RH = ("registry.redhat.io", "registry.access.redhat.com", "registry.connect.redhat.com", "quay.io/openshift-release-dev", "quay.io/openshift")
 acc = {}
 try:
@@ -1751,16 +1757,18 @@ if not allowed:
     sys.exit(0)
 used = set()
 for p in pods:
+    if p.get("status", {}).get("phase") in ("Succeeded", "Failed"):
+        continue
     for c in p["spec"].get("containers", []) + p["spec"].get("initContainers", []):
         used.add(norm(c["image"]))
 for reg in allowed:
     r = norm(reg)
     if r in RH:
         continue
-    key = next((k for k in sorted(acc, key=len, reverse=True) if r.startswith(k)), None)
+    key = next((k for k in sorted(acc, key=len, reverse=True) if under(r, k)), None)
     if key is None:
         print("FAIL\t%s is allowed but has no recorded FIPS decision" % r)
-    elif not any(u.startswith(r) for u in used):
+    elif not any(under(u, r) for u in used):
         print("WARN\t%s is allowed but no running pod uses it (%s)" % (r, acc[key][:90]))
     else:
         print("OK\t%s" % r)
@@ -1806,6 +1814,7 @@ for p in pods:
     h = p["metadata"].get("annotations", {}).get("kubernetes.io/config.hash")
     if h: byuid[h] = p
 def norm(i): return i.replace("/library/", "/", 1) if i.startswith("docker.io/library/") else i
+def under(i, k): return i == k or i.startswith(k.rstrip("/") + "/")
 acc = {}
 try:
     for line in open(sys.argv[3]):
@@ -1827,10 +1836,10 @@ for line in open(sys.argv[2]):
         who = "%s/%s" % (p["metadata"]["namespace"], nm)
     else:
         who = "unknown pod " + uid[:8]
-    imgs = sorted({norm(c["image"]) for c in p["spec"]["containers"]}) if p else []
+    imgs = sorted({norm(c["image"]) for c in p["spec"]["containers"] + p["spec"].get("initContainers", [])}) if p else []
     found.setdefault((who, comm, lib), set()).update(imgs)
 for (who, comm, lib), imgs in sorted(found.items()):
-    key = next((k for img in imgs for k in sorted(acc, key=len, reverse=True) if img.startswith(k)), None)
+    key = next((k for img in imgs for k in sorted(acc, key=len, reverse=True) if under(img, k)), None)
     msg = "%s: %s loads %s, not RHEL's OpenSSL" % (who, comm, lib)
     if key and not acc[key].startswith("ok:"):
         print("WARN\t%s; recorded: %s" % (msg, acc[key][:90]))
