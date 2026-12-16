@@ -102,13 +102,20 @@ path C as well.
    built: a Loki-style rule cannot read Pushgateway metrics; a PrometheusRule
    the platform Prometheus loads needs a namespace it monitors; or `verify.sh`
    output posted by the scheduled run. This is the main design question.
-4. **The hosted API servers' own audit.** A client with `system:masters` that
-   is not a control-plane component shows only there, in the `application`
-   tenant. Rules in `openshift-logging` cannot read that tenant. Measured on
-   andalusia, `system:admin` makes about 5,700 requests an hour from
-   control-plane components, so the rule must key on user agent (`oc`,
-   `kubectl`) or source address, not on the user name. A rule in the
-   `clusters-<name>` namespace may be able to read it; not tried.
+4. **The hosted API servers' own audit.** Written, not deployed (oac-apps
+   branch `hosted-api-admin-alert`, a per-cluster AlertingRule in
+   `clusters-<name>` on the application tenant, which such a rule may read;
+   the server accepts it). The hosted API audit is in Loki: andalusia
+   produces about 150,000 lines an hour. Its components make about a million
+   `system:admin` requests a day, all from the hub's pod network or loopback,
+   so the rule keys on the source address, not the name or user agent:
+   `system:admin` or a break-glass user from outside that network
+   (`HostedClusterAdminFromOutside`), and a break-glass user from anywhere
+   (`HostedClusterBreakGlassUsed`). Over 24 hours of real logs on two
+   clusters it flagged only human use. It has not been evaluated by the
+   ruler or fired. It needs a hosted cluster's namespace to exist, so it
+   lives in the `hosted-cluster` chart, on for compliant-dev-infra only;
+   se-prod-hub is not checked.
 5. **Move the path C rules.** Certificate expiry and etcd backup staleness are
    the two that matter. They need #355, or a platform-evaluated copy.
 6. **Parity.** The harness is behind `verify.sh` on T-25 to T-30 and T-34 to
