@@ -2023,6 +2023,70 @@ PYEOF
   [ "$nb" = 0 ] && [ "$n" -gt 0 ] && ok "all $n Loki alert(s) rendered by the ruler"
 }
 
+run_t38() {
+  hdr "T-38  Hosted-cluster admin alert knows this hub's pod network (AU-6)"
+  if ! oc get crd alertingrules.loki.grafana.com >/dev/null 2>&1; then
+    skip "no Loki operator here: no AlertingRule API"; return
+  fi
+  local d out
+  d=$(mktemp -d)
+  oc get alertingrule -A -o json > "$d/ar.json" 2>/dev/null || { bad "could not list AlertingRules"; rm -rf "$d"; return; }
+  oc get network.config cluster -o json > "$d/net.json" 2>/dev/null || { bad "could not read network.config"; rm -rf "$d"; return; }
+  out=$(python3 - "$d/ar.json" "$d/net.json" <<'PYEOF'
+import ipaddress, json, re, sys
+rules = [r for r in json.load(open(sys.argv[1]))["items"]
+         if r["metadata"]["name"].endswith("-admin-use")
+         and r["metadata"]["namespace"].startswith("clusters-")]
+nets = [ipaddress.ip_network(n["cidr"]) for n in
+        json.load(open(sys.argv[2]))["spec"].get("clusterNetwork", [])]
+if not rules:
+    print("INFO\tno hosted-cluster admin-use rules here")
+    sys.exit(0)
+bad = 0
+# A human reaches the API server from the VPN, never from the pod network.
+outside = ["100.64.0.1"]
+for r in rules:
+    name = r["metadata"]["namespace"] + "/" + r["metadata"]["name"]
+    expr = ""
+    for g in r["spec"].get("groups", []):
+        for x in g.get("rules", []):
+            if x.get("alert") == "HostedClusterAdminFromOutside":
+                expr = x.get("expr", "")
+    bq = chr(96)  # no backtick literal here: bash 3.2 misparses one inside $( )
+    m = re.search("ip !~ " + bq + "([^" + bq + "]*)" + bq, expr)
+    if not m:
+        print("FAIL\t%s: no source-address exclusion found in HostedClusterAdminFromOutside" % name)
+        bad += 1
+        continue
+    rx = re.compile(m.group(1))
+    for net in nets:
+        if net.version != 4:
+            continue
+        probes = [net.network_address + 1, net.network_address + net.num_addresses // 2, net.broadcast_address - 1]
+        miss = [str(p) for p in probes if not rx.fullmatch(str(p))]
+        if miss:
+            print("FAIL\t%s: pod network %s is not covered by the internal sources (%s not matched): "
+                  "every component request would alert" % (name, net, ", ".join(miss)))
+            bad += 1
+    for ip in outside:
+        if rx.fullmatch(ip):
+            print("FAIL\t%s: internal sources match %s, a VPN address: the alert would not fire for a person" % (name, ip))
+            bad += 1
+print("COUNT\t%d\t%d" % (len(rules), bad))
+PYEOF
+)
+  rm -rf "$d"
+  local n=0 nb=0 lvl a b
+  while IFS=$'\t' read -r lvl a b; do
+    case "$lvl" in
+      INFO) info "$a" ;;
+      FAIL) bad "$a" ;;
+      COUNT) n=$a; nb=$b ;;
+    esac
+  done <<< "$out"
+  [ "$nb" = 0 ] && [ "$n" -gt 0 ] && ok "$n hosted-cluster admin-use rule(s) match the pod network and not VPN addresses"
+}
+
 # ---------------------------------------------------------------- main -----
 command -v oc >/dev/null || { echo "oc not found" >&2; exit 2; }
 oc whoami >/dev/null 2>&1 || { echo "not logged in (set KUBECONFIG)" >&2; exit 2; }
@@ -2043,7 +2107,7 @@ fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t36 t37"
+ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t36 t37 t38"
 # No GPUs and no GPU Operator: the GPU tests have nothing to check.
 HAS_GPU=0
 { oc get ns "$GPU_NS" >/dev/null 2>&1 || [ -n "$(oc get nodes -l nvidia.com/gpu.present=true -o name 2>/dev/null)" ]; } && HAS_GPU=1
