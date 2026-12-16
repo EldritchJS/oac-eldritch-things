@@ -166,6 +166,41 @@ To settle before building:
   (kube-state-metrics, path A, in a platform namespace) or on the absence of a
   `verify.sh` summary line in 26 hours
 
+## 4b. The hosted admin kubeconfig in AWS Secrets Manager
+
+The `hosted-cluster` chart pushes each hosted cluster's admin kubeconfig to
+`cluster/<hub>/hostedcluster/<name>/kubeadmin` (property `adminKubeconfig`).
+The reason, as the chart's author gave it (2026-12-16): it is the secure
+distribution point for the people setting up a cluster, which is needed before
+OAuth is configured, and it lets people administer a hosted cluster without
+admin on the hub. So it probably stays. Then the same detection is needed on
+the AWS side, as on the hub (sections 3 and 4).
+
+Checked 2026-12-16 (metadata only, `SecretsManagerOperatorAccess`): eight such
+secrets, AWS's default key, no resource policy, so IAM identity policies alone
+decide who can read them. The same object also holds `etcdEncryptionKey` (and
+`kubeadminPassword` where enabled), because the chart writes all three to one
+key; a reader of the kubeconfig gets the etcd encryption key too. Separate
+objects would let IAM allow one and not the other; not done. Not known: who
+holds `secretsmanager:GetSecretValue` on them, and what reads them today. The
+IAM and CloudTrail calls were denied to both of our permission sets.
+
+Detection to build once there is access (none of it exists):
+- every `GetSecretValue` on `cluster/*/hostedcluster/*/kubeadmin` is an
+  event with a named principal in CloudTrail (a management event). Expected
+  readers: the external-secrets role (writes, and reads for the ExternalSecrets
+  that use it) and people setting up a cluster, each with an issue, as for
+  break-glass.
+- to get it to `alertmanager-main` the way the Loki rules do: a CronJob on the
+  hub that lists those events with `cloudtrail:LookupEvents` (a read-only
+  role, which is a new AWS credential on the hub) and logs one line per
+  unexpected read, with a Loki rule on that line; or EventBridge to SNS to a
+  webhook receiver, which needs a reachable authenticated endpoint. Whether
+  the account has a trail that also writes to CloudWatch Logs (which would
+  allow a metric filter and alarm) is not known.
+- the same readers allowlist question as section 3: measure a few weeks of
+  CloudTrail before choosing it.
+
 ## 5. Decisions needed
 
 - Whether path C is accepted as pending, or the cert-manager and etcd rules
