@@ -6,6 +6,18 @@ and when, is a separate question and is not covered here. Facts below were
 read from compliant-dev-infra (the hub), compliant-dev-workload0 and
 andalusia on that date; "not checked" means what it says.
 
+## 0. Decision that shapes this plan (2026-12-16)
+
+Hubs and other self-managed clusters follow the KB 7144361 procedure to retire
+the initial admin credential. Hosted clusters (HyperShift) are a documented
+exception: their shared admin kubeconfig cannot be revoked (MOC-issues #945).
+So for hosted clusters detection is the compensating control, not an extra:
+`HostedClusterSecretsRead` and the break-glass rules (section 3) are what makes
+the exception defensible, and T-37 / H-10 are what keep those rules from
+silently not loading. Section 4 item 4 (hosted API audit) matters more for the
+same reason. Once KB 7144361 is applied to a hub, `system:admin` reads on it
+should be rare, so an alert on them stays correct.
+
 ## 1. How an alert leaves a cluster
 
 | Path | Evaluated by | Delivered by | Works today |
