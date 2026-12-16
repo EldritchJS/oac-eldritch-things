@@ -90,8 +90,11 @@ path C as well.
 
 1. **Deploy the three rules, then prove them.** Read `system-admin-signer` as a
    named user and issue and revoke a break-glass certificate on andalusia;
-   each should reach `slack-alerts1` through path B. Until one has been seen
-   arriving, the rules are written, not working.
+   each should appear as a firing alert in `alertmanager-main`. That is the
+   proof: that we can generate the alert. Where alerts then go is the
+   Alertmanager route, which others own and can change; the rules only set
+   labels (`source: loki`, `severity`, `cluster`) for a route to match. Until
+   one has been seen firing, the rules are written, not working.
 2. **A scheduled harness run on the hub.** The batch and cluster file exist
    (`tests/batches/scheduled-compliance-hub.yml`, `clusters/uat-admin-hub.yml`)
    and `setup/schedule.sh -a` starts it. It needs the hub's `uat-admin`
