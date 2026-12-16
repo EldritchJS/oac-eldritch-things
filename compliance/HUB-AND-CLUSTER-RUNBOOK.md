@@ -1632,6 +1632,13 @@ its fallback is an OAuth user with `cluster-admin`, so the SSO group binding
 disposable self-managed cluster. The objects it edits exist on
 compliant-dev-infra (checked 2026-12-15).
 
+**Decision (2026-12-16).** Hubs and other self-managed clusters follow KB
+7144361 to invalidate the initial admin credential. Hosted clusters are a
+documented exception: the shared kubeconfig stays, and the control is custody
+plus detection, below and in `MONITORING-PLAN.md`. The KB has not been
+rehearsed (no disposable self-managed cluster), so it is tried on a test
+cluster before any hub.
+
 **Hosted clusters: the KB does not apply, and the shared kubeconfig cannot
 be invalidated.** A hosted cluster has none of those objects. Its admin
 kubeconfig is signed by `system-admin-signer`, a secret in the hosted control
@@ -1690,8 +1697,10 @@ requests an hour), so it cannot be discarded. The break-glass credential is ther
 revocable, named human access (11.3). It is not a defence against someone
 with secret read on the hub. The controls that remain are who holds that
 access, and detection: the hub audit profile `WriteRequestBodies` logs each
-read of these secrets, but no alert on reads by anyone other than the
-expected service accounts exists yet.
+read of these secrets. Alerts on reads by anyone outside the expected readers,
+and on break-glass requests and revocations, are written (oac-apps
+`charts/audit-logging`, MOC-issues #947) but not yet deployed or seen firing;
+`verify.sh` T-37 checks that they load.
 
 **The copy in Secrets Manager is pushed by the chart.** oac-apps
 `charts/hosted-cluster` has a PushSecret (`<name>-admin-credentials`, on by
