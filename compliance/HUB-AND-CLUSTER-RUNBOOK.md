@@ -377,13 +377,27 @@ done
 
 **Turn on etcd encryption now, while etcd is empty.** Re-encrypting a
 busy hub stalled nist-dev-infra's masters and became a POA&M item there;
-on a new hub it costs nothing:
+on a new hub it costs nothing. oac-apps owns the setting now (#426), and
+`setup-compliance-hub.sh` no longer patches it. Set it in the hub's
+platform-hardening values, before the hub carries anything:
 
 ```
-oc patch apiserver cluster --type merge -p '{"spec":{"encryption":{"type":"aesgcm"}}}'
+apiServerEncryption:
+  enabled: true
+  type: aesgcm
+```
+
+Then watch it finish:
+
+```
 oc get openshiftapiserver -o=jsonpath='{range .items[0].status.conditions[?(@.type=="Encrypted")]}{.reason}{"\n"}{end}'
 # EncryptionCompleted, within about 20 minutes
 ```
+
+Do not change the type or turn it off on a hub in use: off decrypts etcd,
+and a new type re-encrypts every resource. compliant-dev-infra and
+se-prod-hub run aesgcm; se-core runs aescbc, pinned in its values, and
+moving it is deferred.
 
 ### 4.4 USBGuard
 
@@ -1638,6 +1652,14 @@ documented exception: the shared kubeconfig stays, and the control is custody
 plus detection, below and in `MONITORING-PLAN.md`. The KB has not been
 rehearsed (no disposable self-managed cluster), so it is tried on a test
 cluster before any hub.
+
+**The copy in Secrets Manager.** The admin kubeconfig is also kept in AWS
+Secrets Manager so that it is available when a cluster is being set up
+(hosted clusters: `cluster/<hub>/hostedcluster/<name>/kubeadmin`, which also
+holds the etcd encryption key and the kubeadmin password in the same
+object). While the copies are kept, reads of them need detection like the
+Loki alerts on the clusters do. That is not built yet; the plan is in
+`MONITORING-PLAN.md` §4b.
 
 **Hosted clusters: the KB does not apply, and the shared kubeconfig cannot
 be invalidated.** A hosted cluster has none of those objects. Its admin
