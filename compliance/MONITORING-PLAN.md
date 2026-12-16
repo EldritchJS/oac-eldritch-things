@@ -36,7 +36,7 @@ or B.
 | Compliance scans regress (T-03) | `NonCompliant`, coarse: fires for any finding | T-03 | baseline comparison |
 | File integrity (T-16) | `NodeHasIntegrityFailure` | T-16 | |
 | Audit forwarding broken (T-22) | the 22 logging alerts | T-22 | |
-| Loki audit rule did not load | | | T-37 (new) |
+| Loki audit rule did not load | | H-10 (branch, not run) | T-37 |
 | etcd backups (T-14) | `EtcdBackupJobFailed` (B); `EtcdBackupStale` is path C | T-14, H-04 | |
 | Certificates expiring | path C only | | |
 | Argo CD apps out of sync | `ArgoCDSyncAlert` | | |
@@ -100,7 +100,8 @@ path C as well.
 5. **Move the path C rules.** Certificate expiry and etcd backup staleness are
    the two that matter. They need #355, or a platform-evaluated copy.
 6. **Parity.** The harness is behind `verify.sh` on T-25 to T-30 and T-34 to
-   T-37; each fix lands in both.
+   T-36; each fix lands in both. T-37 is H-10 on harness branch
+   `loki-alert-rules` (compiles; not yet run on a hub).
 
 ## 5. Decisions needed
 
