@@ -137,6 +137,35 @@ path C as well.
    T-36; each fix lands in both. T-37 is H-10 on harness branch
    `loki-alert-rules` (compiles; not yet run on a hub).
 
+## 4a. Design: a scheduled `verify.sh` run that alerts without path C
+
+Not built. The harness is on hold until we can open PRs there, the hub has no
+scheduled checks, and its failures cannot alert today (path C; the harness's
+Pushgateway also cannot pull its image on the compliant hub, oac-apps#440).
+`verify.sh` already runs on the hub and prints one `FAIL` line per problem.
+
+Proposal: a CronJob in a namespace of its own, running `verify.sh` daily as a
+read-only service account (the `uat-admin-read` rules in the harness's
+`setup/uat-admin.yaml` are the starting list, plus what T-25 to T-37 read).
+Its output goes to the job's pod log, which the collector sends to the
+application tenant. A Loki AlertingRule in the same namespace, listed in
+`logAlerts.ruleNamespaces`, fires when a run's log has a `FAIL` line, and
+carries `source: loki`, so it reaches `alertmanager-main` like the rules in
+section 3. No Prometheus rule, no Pushgateway, and nothing waits on #355.
+
+To settle before building:
+- an image that is allowed on the compliant hub (registry.redhat.io or
+  registry.access.redhat.com) and has `oc`, `bash` and `python3`; `ose-cli`
+  has `oc` and `bash`, and python3 is not checked
+- the node probes (T-01, T-19 and others) start privileged pods, which the
+  hub's admission policies may refuse for a job; run only the API-reading tests
+  at first, and say which tests that leaves out
+- how the job is deployed: it is a hand-made object unless it goes in a chart
+  (oac-apps), and a reconcile would not undo a chart's copy
+- a missed run is silent, so a second rule on the job's last success time
+  (kube-state-metrics, path A, in a platform namespace) or on the absence of a
+  `verify.sh` summary line in 26 hours
+
 ## 5. Decisions needed
 
 - Whether path C is accepted as pending, or the cert-manager and etcd rules
