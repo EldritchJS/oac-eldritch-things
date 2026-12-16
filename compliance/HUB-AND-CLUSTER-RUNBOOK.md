@@ -1671,6 +1671,37 @@ answers `Unauthorized`. The shared kubeconfig and the cluster were
 untouched. Revocation is per signer class, so it ends every break-glass
 credential at once, and it does not touch `system-admin-signer`.
 
+**What this protects, and what it does not (checked 2026-12-16).** On a
+hosted cluster the hub is the trust boundary. In `clusters-<c>` the secrets
+`system-admin-signer` (with `ca.key`) and `customer-system-admin-signer`
+(with `tls.key`) hold the signing keys, and `admin-kubeconfig` is the shared
+credential. Reading secrets there is granted by 119 ClusterRoles (`admin`,
+`edit`, and the roles of cert-manager, external-secrets, hive, hypershift,
+ACM, MCE, loki, metallb and the compliance operator), plus `system:masters`
+and Argo CD's application controller. RBAC only adds access, and admission
+does not see GET requests, so reads of those secrets cannot be narrowed in
+any practical way. Anyone who can read them can sign a new admin certificate
+from `system-admin-signer` (not tried), so deleting `admin-kubeconfig`
+would not remove the ability, and a copy already taken stays valid until the
+certificate expires. The break-glass credential is therefore for accountable,
+revocable, named human access (11.3). It is not a defence against someone
+with secret read on the hub. The controls that remain are who holds that
+access, and detection: the hub audit profile `WriteRequestBodies` logs each
+read of these secrets, but no alert on reads by anyone other than the
+expected service accounts exists yet.
+
+**The copy in Secrets Manager is pushed by the chart.** oac-apps
+`charts/hosted-cluster` has a PushSecret (`<name>-admin-credentials`, on by
+default, `pushSecrets.kubeadmin_kubeconfig.enabled`) that writes the admin
+kubeconfig to `cluster/<hub>/hostedcluster/<name>/kubeadmin`, property
+`adminKubeconfig`, hourly. A second PushSecret writes `etcdEncryptionKey` to
+the same Secrets Manager object. Turning the first off is a values change per
+cluster; its `deletionPolicy` is `None`, so the existing value stays until
+someone deletes that one property by hand (not the whole secret, which also
+holds the etcd key). Whether anything outside these repos reads the hosted
+copies was not checked: the Secrets Manager listing needs a login that had
+expired.
+
 ### 11.3 Recording, which needs nothing new
 
 `ClusterLogForwarder openshift-logging/audit` already forwards `audit` and
