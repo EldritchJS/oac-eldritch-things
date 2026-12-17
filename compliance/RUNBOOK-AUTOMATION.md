@@ -48,24 +48,12 @@ names every NodePool must carry in `spec.config`. Its default is
 - **Admission does not touch what is running.** Any later edit of a pool
   without the entry is refused, so add the entry to every Agent pool first.
 
-**etcd encryption (4.3): in the script, and the cipher is being settled in
-git.** The script's patch sets `aesgcm`, which is why the dev hub and
-`se-prod-hub` are `aesgcm` (checked live 2026-12-15). Neither has the setting
-in git. `platform-hardening` has `apiServerEncryption`, whose default was
-`aescbc`, and only `se-core` enables it (live `aescbc`, via Argo since
-2026-12-07).
-
-- Decided 2026-12-15: **`aesgcm`**, what the hubs run. oac-apps
-  [#426](https://github.com/CCI-MOC/oac-apps/pull/426) makes it the chart
-  default, sets it in both hubs' values and moves `se-core` to it. **Open;
-  left alone for now.** It starts a re-encryption on core (about 22 minutes
-  last time, 76 MB of etcd); take an etcd backup first and watch `Encrypted`.
-- Tzu-Mainn's review asks that the etcd block come out of
-  `setup-compliance-hub.sh` once the chart owns it, and that the script
-  become a verifier ("verify fips", "verify luks + tang"). That leaves
-  USBGuard with no home, which is item 2 below.
-- Hosted clusters' secret encryption (`HostedCluster.spec.secretEncryption`,
-  `aescbc`) is separate and not covered.
+**etcd encryption (4.3): done, in git (oac-apps #426, merged 2026-12-16).**
+`aesgcm` is the chart default and both hubs set it in their values; the etcd
+patch is out of the script. `se-core` stayed on `aescbc`, pinned in its values
+(moving it is deferred), so nothing re-encrypted. Checked on all three hubs
+after the merge. Hosted clusters' secret encryption
+(`HostedCluster.spec.secretEncryption`, `aescbc`) is separate and not covered.
 
 ## 2. Move into git, the ISO or a hook
 
@@ -123,3 +111,20 @@ The rebuild exercises the first-time path (4.x, 6.x) and not day two (13).
 
 Each should be checked on the rebuilt clusters with `verify.sh` and, where
 it exists, the harness.
+
+## 6. Status, 2026-12-16 (what is built; "in review" is not merged)
+
+| Item | State |
+|---|---|
+| Agent-only LUKS rule (section 1) | oac-apps [#442](https://github.com/CCI-MOC/oac-apps/pull/442), in review. Matches the ConfigMap by name suffix, because the pool prefixes it. Tried on compliant-dev-infra with a warn-only policy and dry runs |
+| Script as a verifier (section 0, 2) | oac-apps [#444](https://github.com/CCI-MOC/oac-apps/pull/444), in review: adds `bootstrap/verify-compliance-hub.sh`, leaves Tzu-Mainn's `setup-compliance-hub.sh` alone. Passes on compliant-dev-infra and se-prod-hub, fails on andalusia as it should. The two scripts overlap; tidy that when he is back |
+| USBGuard in the install manifests (section 2) | oac-infra [#66](https://github.com/CCI-MOC/oac-infra/pull/66), in review. A test media build on the FIPS build host puts both MachineConfigs into the installer's state. **Not shown: that USBGuard ends up enabled on a freshly installed hub. Only the rebuild shows it** |
+| `update-agents.yaml` for workers (section 3) | oac-infra [#67](https://github.com/CCI-MOC/oac-infra/pull/67), in review. It matched on a MAC no BMC host has; now it matches on the BMC address. `--check` against compliant-dev-infra matched all four workload0 hosts. Not run for real |
+| `resume-app-sync.sh` (section 3) | oac-apps [#443](https://github.com/CCI-MOC/oac-apps/pull/443), in review. Tried on a real app: pause blocked a sync, resume let it through |
+| Node lists (section 3) | Not the single inventory file. `tools/check-node-lists.py` checks that vars.yml, portworx.yaml and 00hosts.yaml name the same nodes, and that WWNs are quoted. Passes on compliant-dev-infra and se-prod-hub |
+| ACS PreSync hook, etcd-backup `Retain` hook | Not built. The `Retain` hook needs a ServiceAccount that can patch any PersistentVolume, to save one command per hub; and its second half, recording the FlashBlade volume name, needs write access to Secrets Manager. Worth a decision before building. The ACS hook is temporary (MOC-issues #937) |
+| Wipe script with record, CSR approver, ACS registration secret (#830) | Not built. Wipe waits on where the record is kept; #830 can only be tested on the rebuild |
+
+Needed for the rebuild and not automation: the FIPS build host takes the shared
+`builder` account for test builds (`NO_STORE=1 NO_UPLOAD=1`), your own login for
+real ones (runbook 4.2).
