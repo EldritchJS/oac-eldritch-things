@@ -22,8 +22,8 @@ should be rare, so an alert on them stays correct.
 
 | Path | Evaluated by | Delivered by | Works today |
 |---|---|---|---|
-| A | The platform Prometheus (rules in `openshift-*` namespaces that it monitors, and ACM's) | MCO sends to the hub's ACM observability Alertmanager over mTLS; its route sends `critical`, `warning` and `info` to `slack-alerts1` (5 minute first wait, one day repeat) and the Watchdog heartbeat to `slack-alerts1-heartbeat` | Yes |
-| B | The Loki ruler (`AlertingRule`, `audit` and `infrastructure` tenants) | The hub's `alertmanager-main`: `source = loki` goes to `slack-alerts1`. Its `Default` and `Critical` receivers have no destination | Yes |
+| A | The platform Prometheus (rules in `openshift-*` namespaces that it monitors, and ACM's) | MCO sends to the hub's ACM observability Alertmanager over mTLS; its route sends `critical`, `warning` and `info` to a configured receiver (5 minute first wait, one day repeat) and the Watchdog heartbeat to another | Yes |
+| B | The Loki ruler (`AlertingRule`, `audit` and `infrastructure` tenants) | The hub's `alertmanager-main`: `source = loki` goes to a configured receiver. Its `Default` and `Critical` receivers have no destination | Yes |
 | C | Thanos Ruler, for rules in user namespaces (including `cert-manager`, `etcd-backup`, `clusters-*`) and the harness's `UatTestFailed` | Nothing: the target is reset by Argo and never set for the Thanos Ruler (MOC-issues #860, oac-apps #355) | **No, until #355 or an equivalent merges** |
 
 Path C is the finding. On the hub, these rule groups are loaded by the Thanos
@@ -234,7 +234,7 @@ Everything above is on the hubs. Read-only survey of se-core, 2026-12-16
 | API audit profile | `WriteRequestBodies` | `Default` (its platform-hardening values say the audit profile "comes with the rest of the compliance work") |
 | Audit forwarding and the Loki rules | yes (audit-logging chart; H-09, H-10, T-22, T-37) | none; T-37 and T-38 skip |
 | Backup alert | `EtcdBackupJobFailed` (path B) | none: the chart's `EtcdBackupStale` (path C) is not enabled, and no PrometheusRule exists in `etcd-backup`. The CronJob runs (22 h ago at the time) |
-| `alertmanager-main` receivers | route to Slack for `source: loki` | `Default`, `Watchdog` and `Critical`, each with no destination configured: platform alerts fire and go nowhere |
+| `alertmanager-main` receivers | a route for `source: loki` to a configured receiver | `Default`, `Watchdog` and `Critical`, each with no destination configured: platform alerts fire and go nowhere |
 
 What core runs that matters here: the `core-tang` and `core-keycloak-oauth`
 applications, so reads of its secrets and use of its admin credential are the
