@@ -201,12 +201,57 @@ Detection to build once there is access (none of it exists):
 - the same readers allowlist question as section 3: measure a few weeks of
   CloudTrail before choosing it.
 
+## 4c. se-core has none of this
+
+Everything above is on the hubs. Read-only survey of se-core, 2026-12-16
+(oac-apps values and the live cluster):
+
+| | compliant-dev-infra, se-prod-hub | se-core |
+|---|---|---|
+| Logging and Loki operators | installed | **not installed** (operators: cert-manager, external-secrets, MetalLB, nmstate, GitOps, Portworx) |
+| API audit profile | `WriteRequestBodies` | `Default` (its platform-hardening values say the audit profile "comes with the rest of the compliance work") |
+| Audit forwarding and the Loki rules | yes (audit-logging chart; H-09, H-10, T-22, T-37) | none; T-37 and T-38 skip |
+| Backup alert | `EtcdBackupJobFailed` (path B) | none: the chart's `EtcdBackupStale` (path C) is not enabled, and no PrometheusRule exists in `etcd-backup`. The CronJob runs (22 h ago at the time) |
+| `alertmanager-main` receivers | route to Slack for `source: loki` | `Default`, `Watchdog` and `Critical`, each with no destination configured: platform alerts fire and go nowhere |
+
+What core runs that matters here: the `core-tang` and `core-keycloak-oauth`
+applications, so reads of its secrets and use of its admin credential are the
+same kind of event as on the hubs. Nothing records them beyond what the
+`Default` audit profile keeps on the masters.
+
+Not checked: whether `UatTestFailed` or any scheduled run covers core (the
+harness has none there), and core's own break-glass or admin-kubeconfig
+custody.
+
+Options, smallest first. None is built and none needs a decision today.
+
+1. **Set the audit profile.** `apiServerAudit` is already a platform-hardening
+   chart value; one line in `values/se-core/platform-hardening.yaml` gives
+   `WriteRequestBodies`, as on the hubs. The audit stays on the masters (no
+   forwarding), so it records more but nothing reads it. It does not
+   re-encrypt or restart anything beyond the API servers rolling.
+2. **Alert on what already runs, with no new operator.** Enable the
+   etcd-backup `staleAlert`. It is path C, which reaches no Alertmanager until
+   oac-apps#355, so it needs that first or a platform-namespace copy.
+3. **Give `alertmanager-main` a destination on core.** Receivers are the
+   route owners' call (section 1); today any alert on core, platform or ours,
+   is silent. Worth a question to whoever owns the SE routes.
+4. **The full set.** Logging and Loki operators, a LokiStack with object
+   storage, the audit-logging chart and ruler namespaces. This is what the hubs
+   have and is a sizeable addition to a cluster that has none of it; it needs a
+   storage decision (FlashBlade S3) and sizing.
+
+Recommendation: 1 and 3 are cheap and independent; ask before 4, because it is
+a design change for core, not a gap-fill.
+
 ## 5. Decisions needed
 
 - Whether path C is accepted as pending, or the cert-manager and etcd rules
   get a path A or B copy now.
 - Who owns the harness scheduler on the hub, and whether it goes in git.
 - Whether a break-glass request alert should be `warning` (now) or `info`.
+- What to do about se-core (section 4c): at least the audit profile and an
+  Alertmanager destination; the full logging stack only if wanted.
 - The allowed-readers list is from about three hours of audit on one hub. It
   needs a few days of Loki data before it is trusted, and the same list is
   assumed to hold on se-prod-hub (not checked).
