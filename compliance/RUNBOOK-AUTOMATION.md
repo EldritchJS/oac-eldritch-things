@@ -96,6 +96,13 @@ discovery ISO. Anything that runs inside a cluster belongs in oac-apps.
 - **Mounting the discovery ISO on the old Lenovo XCCs (6.2).** No
   `InsertMedia` in that firmware; a hardware limit.
 - **Removing kubeadmin (11.4).** A decision with an order, not a step.
+- **`Retain` on the etcd-backup volume (4.12).** Decided 2026-12-16 to keep it
+  manual. A hook would save one command per hub, and it would need a
+  ServiceAccount that can patch any PersistentVolume in the cluster; its second
+  half, recording the FlashBlade volume name, needs write access to Secrets
+  Manager. A standing privilege for a one-time step is the wrong trade. The
+  commands stay in the etcd-backup chart's `values.yaml`, and 4.12 stays a
+  checklist item.
 
 ## 5. Order for the dev rebuild
 
@@ -122,7 +129,8 @@ it exists, the harness.
 | `update-agents.yaml` for workers (section 3) | oac-infra [#67](https://github.com/CCI-MOC/oac-infra/pull/67), in review. It matched on a MAC no BMC host has; now it matches on the BMC address. `--check` against compliant-dev-infra matched all four workload0 hosts. Not run for real |
 | `resume-app-sync.sh` (section 3) | oac-apps [#443](https://github.com/CCI-MOC/oac-apps/pull/443), in review. Tried on a real app: pause blocked a sync, resume let it through |
 | Node lists (section 3) | Not the single inventory file. `tools/check-node-lists.py` checks that vars.yml, portworx.yaml and 00hosts.yaml name the same nodes, and that WWNs are quoted. Passes on compliant-dev-infra and se-prod-hub |
-| ACS PreSync hook, etcd-backup `Retain` hook | Not built. The `Retain` hook needs a ServiceAccount that can patch any PersistentVolume, to save one command per hub; and its second half, recording the FlashBlade volume name, needs write access to Secrets Manager. Worth a decision before building. The ACS hook is temporary (MOC-issues #937) |
+| etcd-backup `Retain` hook | **Kept manual, on purpose** (section 4): a standing PersistentVolume-patching privilege, and Secrets Manager write access, for one command per hub |
+| ACS PreSync hook | Not built. Temporary (MOC-issues #937); it would carry the same kind of question about what privilege the hook gets |
 | Wipe script with record, CSR approver, ACS registration secret (#830) | Not built. Wipe waits on where the record is kept; #830 can only be tested on the rebuild |
 
 Needed for the rebuild and not automation: the FIPS build host takes the shared
