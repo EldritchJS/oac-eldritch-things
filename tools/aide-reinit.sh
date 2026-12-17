@@ -25,7 +25,7 @@ set -uo pipefail
 
 NS=openshift-file-integrity
 FI=all-nodes
-TIMEOUT=900        # seconds to wait per node
+TIMEOUT=1800       # seconds to wait per node: the new result arrives on the next scan, ~15 min
 APPLY=0; ALL=0; ACCEPT=0; NODES=()
 
 while [ $# -gt 0 ]; do
@@ -82,11 +82,11 @@ fi
 echo "AIDE status now:"
 echo "$status_json" | jq -r '.items[] | "  \(.nodeName)\t\(.lastResult.condition)\t\(.lastResult.lastProbeTime)"' | sort | column -t -s$'\t'
 echo
-# What AIDE saw, from each node's last Failed result.
+# What AIDE saw, from each node's current Failed result (a node that is Succeeded now has nothing to show).
 EXPECTED='^/hostroot/(etc/machine-config-daemon(-desired-config)?(/|$)|etc/mcd-currentconfig\.json|etc/hosts$|etc/containers/(policy\.json|registries\.conf)|etc/crio/crio\.conf\.d/|etc/keepalived/keepalived\.conf|etc/coredns/Corefile|etc/lvm/(archive|backup)/|var/lib/lvm|etc/kubernetes/node-feature-discovery)'
 UNEXPECTED=0
 for n in "${NODES[@]}"; do
-  cm=$(echo "$status_json" | jq -r --arg n "$n" '[.items[] | select(.nodeName==$n) | .results[]? | select(.condition=="Failed")][-1].resultConfigMapName // ""')
+  cm=$(echo "$status_json" | jq -r --arg n "$n" '[.items[] | select(.nodeName==$n and .lastResult.condition=="Failed") | .results[]? | select(.condition=="Failed")][-1].resultConfigMapName // ""')
   [ -z "$cm" ] && continue
   paths=$(oc get cm "$cm" -n "$NS" -o json 2>/dev/null | jq -r '.data.integritylog // ""' \
           | grep -oE ': /hostroot/.*$' | sed 's/^: //' | sort -u)
