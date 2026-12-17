@@ -3,6 +3,7 @@
 #
 #   tools/bmc-node.sh --bmc 10.2.22.62 --serial J1016RCB status
 #   tools/bmc-node.sh --bmc ... --serial ... inventory        # read-only: CPUs, memory, NICs and link, drives
+#   tools/bmc-node.sh --bmc ... --serial ... --url http://... boot-iso   # mount the ISO, boot from it once, restart
 #   tools/bmc-node.sh --bmc ... --node ... boot-disk-once      # one-time UEFI Hard Disk override
 #   tools/bmc-node.sh --bmc ... --node ... boot-clear         # cancel the override
 #   tools/bmc-node.sh --bmc ... --node ... poweroff           # GracefulShutdown
@@ -16,16 +17,17 @@
 # of that line is used). User is root unless BMC_USER is set.
 set -uo pipefail
 
-BMC=""; NODE=""; SERIAL=""; PF=""; PL=1; ACTION=""
+BMC=""; NODE=""; SERIAL=""; PF=""; PL=1; ACTION=""; URL=""; URL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --bmc) shift; BMC="$1" ;;
     --node) shift; NODE="$1" ;;
     --serial) shift; SERIAL="$1" ;;
+    --url) shift; URL="$1" ;;
     --pass-file) shift; PF="$1" ;;
     --pass-line) shift; PL="$1" ;;
     -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
-    status|inventory|boot-disk-once|boot-clear|poweroff) ACTION="$1" ;;
+    status|inventory|boot-disk-once|boot-iso|eject-media|boot-clear|poweroff) ACTION="$1" ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -92,6 +94,17 @@ patch() { local o; o=$(rf PATCH "$SYS_PATH" "$1"); case "${o##*$'\n'}" in 200|20
 case "$ACTION" in
   boot-disk-once)
     patch '{"Boot":{"BootSourceOverrideTarget":"Hdd","BootSourceOverrideEnabled":"Once","BootSourceOverrideMode":"UEFI"}}' || exit 1 ;;
+  boot-iso)
+    [ -n "$URL" ] || { echo "boot-iso needs --url (an http URL the XCC can reach)" >&2; exit 2; }
+    VM=/redfish/v1/Managers/1/VirtualMedia/EXT1
+    rf PATCH "$VM" '{"Image":null,"Inserted":false}' >/dev/null
+    o=$(rf PATCH "$VM" "{\"Image\":\"$URL\",\"Inserted\":true}"); case "${o##*$'\n'}" in 200|202|204) ;; *) echo "mount -> HTTP ${o##*$'\n'}: ${o%$'\n'*}" >&2; exit 1;; esac
+    echo "virtual media: $(get "$VM" | jq -r '"Inserted=\(.Inserted) Image=\(.Image)"')"
+    patch '{"Boot":{"BootSourceOverrideTarget":"Cd","BootSourceOverrideMode":"UEFI","BootSourceOverrideEnabled":"Once"}}' || exit 1
+    o=$(rf POST "$SYS_PATH/Actions/ComputerSystem.Reset" '{"ResetType":"ForceRestart"}'); case "${o##*$'\n'}" in 200|202|204) echo "restart requested";; *) echo "reset -> HTTP ${o##*$'\n'}" >&2; exit 1;; esac ;;
+  eject-media)
+    rf PATCH /redfish/v1/Managers/1/VirtualMedia/EXT1 '{"Image":null,"Inserted":false}' >/dev/null
+    echo "virtual media: $(get /redfish/v1/Managers/1/VirtualMedia/EXT1 | jq -r '"Inserted=\(.Inserted) Image=\(.Image)"')"; exit 0 ;;
   boot-clear)
     patch '{"Boot":{"BootSourceOverrideEnabled":"Disabled"}}' || exit 1 ;;
   poweroff)
