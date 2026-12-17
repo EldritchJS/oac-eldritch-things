@@ -604,6 +604,16 @@ oc annotate fileintegrity all-nodes -n openshift-file-integrity \
 oc get fileintegritynodestatuses -n openshift-file-integrity   # Succeeded on every node
 ```
 
+`tools/aide-reinit.sh` does the loop. With `KUBECONFIG` set it only plans: it
+lists the nodes AIDE reports Failed, prints the paths each Failed result
+names, and marks any path the AIDE rows in section 12 do not call expected.
+`--apply` then annotates one node, waits for the operator to take the
+annotation and for that node to report a newer Succeeded, and moves on. It
+refuses while a MachineConfigPool is updating, and refuses on an unexpected
+path until you look at it and pass `--accept-unexpected`. `--all` takes every
+node (after a node was added or removed, 13.8). Look at the plan before you
+apply: re-initialising makes whatever is on the node the new baseline.
+
 ### 4.11 ACS init bundle, by hand
 
 The pull secret has to reach the add-on images, not only OpenShift's. The
