@@ -1053,6 +1053,29 @@ underneath.
 So: RAID off on hub workers, RAID on everywhere else. Check which you
 have before installing, because nothing downstream will tell you.
 
+**Turning it off needs no console.** Redfish has no action on the volume,
+but the mirroring kit's delete flag is a BIOS attribute. Check the node's
+identity by serial first, then:
+
+```
+B=https://$BMC/redfish/v1/Systems/1
+curl -sk -u root:$PW -X PATCH $B/Bios/Pending -H 'Content-Type: application/json' \
+  -d '{"Attributes":{"M2MirroringKitConfigurationUtility__Slot7_Delete":"Yes"}}'
+curl -sk -u root:$PW -X POST $B/Actions/ComputerSystem.Reset \
+  -H 'Content-Type: application/json' -d '{"ResetType":"ForceRestart"}'
+```
+
+- The settings object is `/Bios/Pending`. A PATCH to `/Bios/Settings`
+  returns success and stages nothing.
+- The flag resets itself to `No` once applied, and the controller's
+  `CurrentVDName` goes empty.
+- **Redfish keeps listing the volume** (`Storage/M.2_Slot7/Volumes`)
+  after it is gone. Do not wait for the count to drop; boot the wipe
+  image (13.2) and read the disk table. Tried on U19-N02 on 2026-12-17:
+  `lsblk` showed two 447.1G disks.
+- This destroys the mirror. Do it before the wipe, so both disks get
+  wiped and recorded.
+
 **Reused data disks can carry old RAID metadata.** Turning RAID off in the
 BIOS leaves whatever metadata the disks already hold, and Linux assembles
 it. On 2026-12-14 T-19 failed on `MOC-R4PCC06U03-N04` for this reason: its
