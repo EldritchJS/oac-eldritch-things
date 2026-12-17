@@ -2003,6 +2003,15 @@ auto-approve it. Expect two CSRs per node, requestor
 `system:serviceaccount:openshift-machine-config-operator:node-bootstrapper`,
 subject `CN = system:node:<hostname>`. Read them before approving.
 
+`tools/approve-node-csrs.sh <node>...` does it: with `KUBECONFIG` set it lists
+the pending CSRs and says which it would approve. It approves a CSR only for a
+node you named, only from the expected signer and requestor, and only when the
+request itself says `CN=system:node:<node>`, `O=system:nodes` (a serving
+request may carry no other name than the node's hostname and InternalIP).
+Everything else is listed and left. `--apply` approves; `--apply --wait` loops
+until the named nodes are Ready, which catches the serving CSR that only
+appears after the first is approved.
+
 ### 13.6 Ready is not done: check what is silently absent
 
 A day-two worker can be `Ready` and still be wrong in ways nothing

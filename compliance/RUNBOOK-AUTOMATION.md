@@ -136,10 +136,11 @@ it exists, the harness.
 | `update-agents.yaml` for workers (section 3) | oac-infra [#67](https://github.com/CCI-MOC/oac-infra/pull/67), in review. It matched on a MAC no BMC host has; now it matches on the BMC address. `--check` against compliant-dev-infra matched all four workload0 hosts. Not run for real |
 | `resume-app-sync.sh` (section 3) | oac-apps [#443](https://github.com/CCI-MOC/oac-apps/pull/443), in review. Tried on a real app: pause blocked a sync, resume let it through |
 | AIDE re-init helper | `tools/aide-reinit.sh`, in main. Plan mode tried on compliant-dev-infra, compliant-dev-workload0 and se-prod-hub; `--apply` tried 2026-12-17 on one healthy node (compliant-dev-infra moc-r4pcc06u03-n04): it took the annotation and reported a newer Succeeded in about 15 minutes, the node's next scan, so expect that per node. Also run on all four compliant-dev-workload0 nodes, which were Failed (278, 278, 2 and 2 expected paths): each went Succeeded in turn, 03:44 to 04:02 UTC, about 6 to 30 minutes apiece |
+| CSR approver | `tools/approve-node-csrs.sh`, in main. Tried against a fake `oc` with good and hostile CSRs (another node's name, wrong requestor, wrong organization, extra SAN, wrong signer): it approves only the two good ones. Plan mode run on compliant-dev-infra and compliant-dev-workload0 (nothing pending). **Not tried on a real node joining** |
 | Node lists (section 3) | Not the single inventory file. `tools/check-node-lists.py` checks that vars.yml, portworx.yaml and 00hosts.yaml name the same nodes, and that WWNs are quoted. Passes on compliant-dev-infra and se-prod-hub |
 | etcd-backup `Retain` hook | **Kept manual, on purpose** (section 4): a standing PersistentVolume-patching privilege, and Secrets Manager write access, for one command per hub |
 | ACS PreSync hook | **Kept manual, on purpose** (section 4): a hook would need to patch ClusterRoles, and the workaround is temporary (MOC-issues #937) |
-| Wipe script with record, CSR approver, ACS registration secret (#830) | Not built. Wipe waits on where the record is kept; #830 can only be tested on the rebuild |
+| Wipe script with record, ACS registration secret (#830) | Not built. Wipe waits on where the record is kept; #830 can only be tested on the rebuild |
 
 Needed for the rebuild and not automation: the FIPS build host takes the shared
 `builder` account for test builds (`NO_STORE=1 NO_UPLOAD=1`), your own login for
