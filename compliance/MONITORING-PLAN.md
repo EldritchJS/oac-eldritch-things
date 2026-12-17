@@ -166,6 +166,28 @@ To settle before building:
   (kube-state-metrics, path A, in a platform namespace) or on the absence of a
   `verify.sh` summary line in 26 hours
 
+Recommendation on those four (2026-12-16; none checked on a cluster except
+where said):
+- **Image:** `ose-cli` from registry.redhat.io, pinned by digest, if it has
+  python3; T-37 and T-38 need it. Check with `oc run ... -- python3 -V` on the
+  hub before choosing. If it does not, the rule-checking tests move into a
+  second step on a UBI python image.
+- **Scope:** API-reading tests only, first. A grep of `verify.sh` for `oc
+  debug`, `oc run`, `oc create`, `oc apply`, `oc exec` and similar flags nine
+  tests as running pods or changing state (T-01, T-02, T-07, T-11, T-12, T-13,
+  T-27, T-28, T-34); the grep misses helpers, so the real list has to be read
+  by hand before the job lists its tests. Say in the job's log which tests it
+  skipped, so the gap is visible and not silent.
+- **Deployment:** an oac-apps chart, in git, per the rule that hand-set
+  cluster state is lost. A new chart is a PR that needs reviewers, so it
+  waits until the shape above is agreed.
+- **Missed runs:** the job's own last-success time as a platform alert on path
+  A (kube-state-metrics), because a Loki rule cannot see a run that never
+  logged. That is a second alert, in a platform namespace.
+
+Cost: one chart, one image, one service account with read rules, two alerts.
+It adds a daily read of the whole hub; no mutations.
+
 ## 4b. The hosted admin kubeconfig in AWS Secrets Manager
 
 The `hosted-cluster` chart pushes each hosted cluster's admin kubeconfig to
