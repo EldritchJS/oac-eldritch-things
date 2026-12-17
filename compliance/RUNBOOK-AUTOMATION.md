@@ -96,6 +96,13 @@ discovery ISO. Anything that runs inside a cluster belongs in oac-apps.
 - **Mounting the discovery ISO on the old Lenovo XCCs (6.2).** No
   `InsertMedia` in that firmware; a hardware limit.
 - **Removing kubeadmin (11.4).** A decision with an order, not a step.
+- **The ACS role-aggregation workaround (4.11a).** Decided 2026-12-16 to keep it
+  manual. It strips four aggregation labels off the operator's ClusterRoles
+  just before a SecuredCluster is created, and OLM puts them back in about
+  three minutes. A PreSync hook would need a ServiceAccount that can patch
+  ClusterRoles, which is the boundary the taint check exists to protect, and the
+  workaround is temporary: it goes when an OpenShift release carries the
+  OLMConfig field (MOC-issues #937). It stays a checklist item in 4.11a.
 - **`Retain` on the etcd-backup volume (4.12).** Decided 2026-12-16 to keep it
   manual. A hook would save one command per hub, and it would need a
   ServiceAccount that can patch any PersistentVolume in the cluster; its second
@@ -130,7 +137,7 @@ it exists, the harness.
 | `resume-app-sync.sh` (section 3) | oac-apps [#443](https://github.com/CCI-MOC/oac-apps/pull/443), in review. Tried on a real app: pause blocked a sync, resume let it through |
 | Node lists (section 3) | Not the single inventory file. `tools/check-node-lists.py` checks that vars.yml, portworx.yaml and 00hosts.yaml name the same nodes, and that WWNs are quoted. Passes on compliant-dev-infra and se-prod-hub |
 | etcd-backup `Retain` hook | **Kept manual, on purpose** (section 4): a standing PersistentVolume-patching privilege, and Secrets Manager write access, for one command per hub |
-| ACS PreSync hook | Not built. Temporary (MOC-issues #937); it would carry the same kind of question about what privilege the hook gets |
+| ACS PreSync hook | **Kept manual, on purpose** (section 4): a hook would need to patch ClusterRoles, and the workaround is temporary (MOC-issues #937) |
 | Wipe script with record, CSR approver, ACS registration secret (#830) | Not built. Wipe waits on where the record is kept; #830 can only be tested on the rebuild |
 
 Needed for the rebuild and not automation: the FIPS build host takes the shared
