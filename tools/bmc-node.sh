@@ -2,6 +2,7 @@
 # Read and drive one node over its BMC's Redfish API (runbook 13.4, 13.7).
 #
 #   tools/bmc-node.sh --bmc 10.2.22.62 --serial J1016RCB status
+#   tools/bmc-node.sh --bmc ... --serial ... inventory        # read-only: CPUs, memory, NICs and link, drives
 #   tools/bmc-node.sh --bmc ... --node ... boot-disk-once      # one-time UEFI Hard Disk override
 #   tools/bmc-node.sh --bmc ... --node ... boot-clear         # cancel the override
 #   tools/bmc-node.sh --bmc ... --node ... poweroff           # GracefulShutdown
@@ -24,7 +25,7 @@ while [ $# -gt 0 ]; do
     --pass-file) shift; PF="$1" ;;
     --pass-line) shift; PL="$1" ;;
     -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
-    status|boot-disk-once|boot-clear|poweroff) ACTION="$1" ;;
+    status|inventory|boot-disk-once|boot-clear|poweroff) ACTION="$1" ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -65,6 +66,27 @@ if [ $okid -eq 0 ]; then
   echo "refusing: this BMC is HostName '$host', Serial '$serial'; that is not ${NODE:+node '$NODE'}${NODE:+${SERIAL:+ or }}${SERIAL:+serial '$SERIAL'}. Check the BMC address." >&2; exit 1
 fi
 [ "$ACTION" = status ] && exit 0
+
+if [ "$ACTION" = inventory ]; then
+  echo "$SYS" | jq -r '"CPUs: \(.ProcessorSummary.Count // "?") x \(.ProcessorSummary.Model // "?")  Memory: \(.MemorySummary.TotalSystemMemoryGiB // "?") GiB  Model: \(.Model // "?")"'
+  echo "NICs:"
+  for m in $(get "$SYS_PATH/EthernetInterfaces" 2>/dev/null | jq -r '.Members[]."@odata.id"'); do
+    get "$m" 2>/dev/null | jq -r '"  \(.Id // .Name)  \(.MACAddress // "-")  link=\(.LinkStatus // "-")  \(.SpeedMbps // "-") Mb/s"'
+  done
+  echo "Drives:"
+  for st in $(get "$SYS_PATH/Storage" 2>/dev/null | jq -r '.Members[]."@odata.id"'); do
+    sj=$(get "$st" 2>/dev/null) || continue
+    echo "$sj" | jq -r '"  controller \(.Name // .Id): \(.Drives|length) drive(s), \(.Volumes."@odata.id" // "no volumes link")"'
+    vl=$(echo "$sj" | jq -r '.Volumes."@odata.id" // empty')
+    [ -n "$vl" ] && for v in $(get "$vl" 2>/dev/null | jq -r '.Members[]?."@odata.id"'); do
+      get "$v" 2>/dev/null | jq -r '"    VOLUME \(.Name // .Id)  \(.RAIDType // "-")  \((.CapacityBytes // 0) / 1000000000 | floor) GB"'
+    done
+    for d in $(echo "$sj" | jq -r '.Drives[]?."@odata.id"'); do
+      get "$d" 2>/dev/null | jq -r '"    \(.Name // .Id)  \(.Model // "?")  \((.CapacityBytes // 0) / 1000000000 | floor) GB  \(.MediaType // "?")  health=\(.Status.Health // "?")"'
+    done
+  done
+  exit 0
+fi
 
 patch() { local o; o=$(rf PATCH "$SYS_PATH" "$1"); case "${o##*$'\n'}" in 200|202|204) return 0;; *) echo "PATCH -> HTTP ${o##*$'\n'}: ${o%$'\n'*}" >&2; return 1;; esac; }
 case "$ACTION" in
