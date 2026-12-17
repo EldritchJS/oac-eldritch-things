@@ -1330,6 +1330,15 @@ POA&M as the hub, and `configure-network-policies-namespaces` for the
 namespaces whose traffic has not been measured yet. Archive the first
 results as that cluster's baseline.
 
+A `t19` failure such as `unencrypted filesystem(s): /dev/sdb
+ddf_raid_member /dev/md126p1 vfat` is **not** expected. It is old RAID
+metadata on a reused data disk, which Linux has assembled into an old
+array, and not the node's own EFI partition (that is on the install
+disk and is never flagged). Wipe it as in 6.2, "Reused data disks can
+carry old RAID metadata", and keep the output. Seen on
+`moc-r4pcc06u17-n01` of se-prod-workload0 (2026-12-17): two spare
+120 GB SSDs, one with DDF metadata and a degraded old array.
+
 ### 6.7 Rebuilding a hosted cluster under its own name
 
 A hosted cluster cannot go back to an older release, so a downgrade is a
