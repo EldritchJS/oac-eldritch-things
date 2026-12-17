@@ -346,7 +346,9 @@ Fetch the kubeconfig the build stored, and keep it out of every repo:
   --query SecretBinary --output text | base64 -d > $HUB)
 ```
 
-**Check FIPS on every node.** oac-apps `bootstrap/setup-compliance-hub.sh`
+**Check FIPS on every node.** `bootstrap/verify-compliance-hub.sh` (oac-apps
+#444) does the FIPS and the Tang and LUKS checks below, read-only apart from a
+debug pod per node, and exits 1 on a failure. `bootstrap/setup-compliance-hub.sh`
 (#412) runs this check, the Tang check below and 4.4's USBGuard in one go
 (no longer the etcd patch: that is chart values now, see below); it has not been used for a build recorded here, and
 its shape is changing (oac-apps #426, RUNBOOK-AUTOMATION.md). The steps are
@@ -1613,14 +1615,16 @@ reverted within minutes.
 1. Deny sync for the one app: `scripts/pause-app-sync.sh <app>`.
 2. Make the fix.
 3. Commit the same change to git, so desired state matches what is live.
-4. Remove the deny window, and confirm the app syncs clean.
+4. Remove the deny window, and confirm the app syncs clean:
+   `scripts/resume-app-sync.sh <app>`.
 
-**Step 4 is the one that gets skipped, and the script does not help.** It
-runs `argocd proj windows add default --kind deny --schedule "* * * * *"
+**Step 4 is the one that gets skipped.** `pause-app-sync.sh` runs `argocd proj windows add default --kind deny --schedule "* * * * *"
 --duration 24h`, and a 24-hour window that starts every minute is a
-permanent block, not a timed one. There is no resume script; only
-`pause-app-sync.sh` exists. Resuming is `argocd proj windows list default`
-and then `argocd proj windows delete default <id>`. A paused app reports
+permanent block, not a timed one. `scripts/resume-app-sync.sh <app>` (oac-apps
+#443) removes every deny window for that one app, with the same `argocd` login
+as the pause; by hand it is `argocd proj windows list default` and then
+`argocd proj windows delete default <id>`, highest id first, since deleting
+one renumbers the rest. A paused app reports
 healthy while quietly accepting drift, which is a worse state than the one
 the pause was for.
 
