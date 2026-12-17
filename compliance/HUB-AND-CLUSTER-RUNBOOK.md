@@ -1996,6 +1996,13 @@ owners** that sort ahead of `Hard Disk` and shadow it — here, a
 `Red Hat Enterprise Linux` and an `ironic1` entry. Delete them with
 `efibootmgr -b <n> -B` once the node is up.
 
+`tools/bmc-node.sh --bmc <ip> --node <name> boot-disk-once` sets the one-time
+override and `boot-clear` cancels it; `status` only reads. Each action reads the
+BMC's `HostName` first and refuses unless it is the node you named. The
+password comes from `BMC_PASS` or `--pass-file`/`--pass-line`, never the
+command line. It is written against Redfish and tested against a fake one;
+check `status` on a real XCC before relying on `boot-disk-once`.
+
 ### 13.5 Approve the CSRs by hand
 
 A UPI worker has no `Machine` object, so `machine-approver` will not
@@ -2048,6 +2055,16 @@ namespace has a pod quota, so copy the NAD into a scratch namespace if
 the quota is full.
 
 ### 13.7 Retiring the old workers, in this order
+
+`tools/retire-workers.sh plan <node>...` is read-only and says whether the
+retirement can start: it counts the workers that stay against each hosted
+cluster's etcd members, names what is pinned to the outgoing nodes, and fails
+on a pool that is updating. The steps below are its `cordon`, `move-etcd`,
+`drain` and `delete-node` (each with `--apply`, each refusing if the step
+before it is not done); power-off is `tools/bmc-node.sh ... poweroff`. Name
+every outgoing node on every step. On compliant-dev-infra it says a worker
+cannot go yet: three hosted-etcd members need three workers and two would
+stay, so add the replacement first.
 
 Only after every check in 13.6 passes on every new node.
 
