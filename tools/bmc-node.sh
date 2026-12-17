@@ -7,6 +7,7 @@
 #   tools/bmc-node.sh --bmc ... --node ... boot-disk-once      # one-time UEFI Hard Disk override
 #   tools/bmc-node.sh --bmc ... --node ... boot-clear         # cancel the override
 #   tools/bmc-node.sh --bmc ... --node ... poweroff           # GracefulShutdown
+#   tools/bmc-node.sh --bmc ... --node ... forceoff           # ForceOff, for a node with no OS
 #
 # Every action first reads the system's HostName and serial and refuses unless
 # they match --node (HostName, case-insensitive) or --serial, so a wrong address
@@ -27,7 +28,7 @@ while [ $# -gt 0 ]; do
     --pass-file) shift; PF="$1" ;;
     --pass-line) shift; PL="$1" ;;
     -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
-    status|inventory|boot-disk-once|boot-iso|eject-media|boot-clear|poweroff) ACTION="$1" ;;
+    status|inventory|boot-disk-once|boot-iso|eject-media|boot-clear|poweroff|forceoff) ACTION="$1" ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -107,6 +108,14 @@ case "$ACTION" in
     echo "virtual media: $(get /redfish/v1/Managers/1/VirtualMedia/EXT1 | jq -r '"Inserted=\(.Inserted) Image=\(.Image)"')"; exit 0 ;;
   boot-clear)
     patch '{"Boot":{"BootSourceOverrideEnabled":"Disabled"}}' || exit 1 ;;
+  forceoff)
+    [ "$power" = On ] || { echo "already $power, nothing to do"; exit 0; }
+    o=$(rf POST "$SYS_PATH/Actions/ComputerSystem.Reset" '{"ResetType":"ForceOff"}')
+    case "${o##*$'\n'}" in 200|202|204) ;; *) echo "reset -> HTTP ${o##*$'\n'}" >&2; exit 1;; esac
+    for i in $(seq 1 12); do
+      sleep 5; p=$(get "$SYS_PATH" | jq -r .PowerState); [ "$p" = Off ] && { echo "PowerState: Off"; exit 0; }
+    done
+    echo "still $p after 60s" >&2; exit 1 ;;
   poweroff)
     [ "$power" = On ] || { echo "already $power, nothing to do"; exit 0; }
     o=$(rf POST "$SYS_PATH/Actions/ComputerSystem.Reset" '{"ResetType":"GracefulShutdown"}')
