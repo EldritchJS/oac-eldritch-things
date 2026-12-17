@@ -83,7 +83,7 @@ echo "AIDE status now:"
 echo "$status_json" | jq -r '.items[] | "  \(.nodeName)\t\(.lastResult.condition)\t\(.lastResult.lastProbeTime)"' | sort | column -t -s$'\t'
 echo
 # What AIDE saw, from each node's current Failed result (a node that is Succeeded now has nothing to show).
-EXPECTED='^/hostroot/(etc/machine-config-daemon(-desired-config)?(/|$)|etc/mcd-currentconfig\.json|etc/hosts$|etc/containers/(policy\.json|registries\.conf)|etc/crio/crio\.conf\.d/|etc/keepalived/keepalived\.conf|etc/coredns/Corefile|etc/lvm/(archive|backup)/|var/lib/lvm|etc/kubernetes/node-feature-discovery)'
+EXPECTED='^/hostroot/(etc/machine-config-daemon(-desired-config)?(/|$)|etc/mcd-currentconfig\.json|etc/hosts$|etc/containers/(policy\.json|registries\.conf)|etc/crio/crio\.conf\.d/|etc/keepalived/keepalived\.conf|etc/coredns/Corefile|etc/lvm/(archive|backup)/|var/lib/lvm|etc/kubernetes/node-feature-discovery|etc/securetty$|etc/systemd/system/chrony-wait\.service$)'
 UNEXPECTED=0
 for n in "${NODES[@]}"; do
   cm=$(echo "$status_json" | jq -r --arg n "$n" '[.items[] | select(.nodeName==$n and .lastResult.condition=="Failed") | .results[]? | select(.condition=="Failed")][-1].resultConfigMapName // ""')
