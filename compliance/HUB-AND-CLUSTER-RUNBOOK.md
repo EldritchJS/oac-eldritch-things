@@ -483,6 +483,7 @@ One PR, in `values/<hub>/local-cluster/`:
 | `cluster-certificates.yaml` | A Let's Encrypt wildcard for the apps routes; the API certificate stays off, because agents and kubeconfigs trust the cluster's own CA |
 | `keycloak-oauth.yaml`, and `apps/<hub>/keycloak-oauth.yaml` | Hub SSO through the 2.10 client, with `tokenConfig` (86400 s, 10m0s) |
 | `lvmcluster.yaml` | The LVMCluster device selector at `/dev/mapper/lvms` (4.13) |
+| `platform-hardening.yaml` | `apiServerEncryption` (`enabled: true`, `type: aesgcm`; set before the hub carries anything, 4.3), the audit profile, allowed registries |
 
 **Storage is TLS only from the first volume:** `portworx.yaml` and
 `nfs-tls.yaml` go in together, or `nfs-tls` first (BUILD.md, "Storage is
