@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
 # Read and drive one node over its BMC's Redfish API (runbook 13.4, 13.7).
 #
-#   tools/bmc-node.sh --bmc 10.2.22.62 --node MOC-R4PCC06U03-N02 status
+#   tools/bmc-node.sh --bmc 10.2.22.62 --serial J1016RCB status
 #   tools/bmc-node.sh --bmc ... --node ... boot-disk-once      # one-time UEFI Hard Disk override
 #   tools/bmc-node.sh --bmc ... --node ... boot-clear         # cancel the override
 #   tools/bmc-node.sh --bmc ... --node ... poweroff           # GracefulShutdown
 #
-# Every action first reads the system's HostName and refuses unless it matches
-# --node (case-insensitive), so a wrong address cannot act on another machine.
+# Every action first reads the system's HostName and serial and refuses unless
+# they match --node (HostName, case-insensitive) or --serial, so a wrong address
+# cannot act on another machine. A Lenovo XCC's HostName is XCC-<type>-<serial>,
+# not the node's name: use --serial there.
 # 'status' changes nothing. The password is never printed or put on a command
-# line: give it as BMC_PASS, or --pass-file FILE --pass-line N (the first word
+# line: give it as BMC_PASS, or --pass-file FILE --pass-line N (text after any "label:"
 # of that line is used). User is root unless BMC_USER is set.
 set -uo pipefail
 
-BMC=""; NODE=""; PF=""; PL=1; ACTION=""
+BMC=""; NODE=""; SERIAL=""; PF=""; PL=1; ACTION=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --bmc) shift; BMC="$1" ;;
     --node) shift; NODE="$1" ;;
+    --serial) shift; SERIAL="$1" ;;
     --pass-file) shift; PF="$1" ;;
     --pass-line) shift; PL="$1" ;;
     -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
@@ -26,9 +29,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "$BMC" ] && [ -n "$NODE" ] && [ -n "$ACTION" ] || { echo "need --bmc, --node and an action" >&2; exit 2; }
+[ -n "$BMC" ] && { [ -n "$NODE" ] || [ -n "$SERIAL" ]; } && [ -n "$ACTION" ] || { echo "need --bmc, --node or --serial, and an action" >&2; exit 2; }
 command -v curl >/dev/null && command -v jq >/dev/null || { echo "needs curl and jq" >&2; exit 2; }
-if [ -z "${BMC_PASS:-}" ] && [ -n "$PF" ]; then BMC_PASS=$(sed -n "${PL}p" "$PF" | awk '{print $1}'); fi
+# A line is either "label: password" / "label = password" or just the password.
+if [ -z "${BMC_PASS:-}" ] && [ -n "$PF" ]; then
+  BMC_PASS=$(sed -n "${PL}p" "$PF" | sed -E 's/^[^:=[:space:]]+[[:space:]]*[:=][[:space:]]*//; s/[[:space:]]+$//')
+fi
 [ -n "${BMC_PASS:-}" ] || { echo "no password: set BMC_PASS or --pass-file/--pass-line" >&2; exit 2; }
 
 # The password goes in via a curl config on stdin, not argv.
@@ -44,10 +50,19 @@ SYS_PATH=$(get /redfish/v1/Systems | jq -r '.Members[0]."@odata.id"') || { echo 
 SYS=$(get "$SYS_PATH") || exit 1
 host=$(echo "$SYS" | jq -r '.HostName // ""')
 power=$(echo "$SYS" | jq -r '.PowerState // ""')
+serial=$(echo "$SYS" | jq -r '.SerialNumber // ""')
+echo "BMC $BMC: HostName='$host' Serial='$serial' PowerState=$power Health=$(echo "$SYS" | jq -r '.Status.Health // "?"') Boot override: $(echo "$SYS" | jq -r '.Boot | "\(.BootSourceOverrideEnabled) -> \(.BootSourceOverrideTarget) (\(.BootSourceOverrideMode))"')"
+# A Dell BMC's HostName is the node's name; a Lenovo XCC's is XCC-<type>-<serial>.
+# So identity is checked against --node (the HostName) or --serial (the system's
+# serial, or contained in the HostName), whichever you gave. --serial is the
+# stronger check when the BMC address could be wrong: take the serial from the
+# hardware record, not from this BMC.
 want=$(echo "$NODE" | tr 'A-Z' 'a-z'); have=$(echo "$host" | tr 'A-Z' 'a-z')
-echo "BMC $BMC: HostName='$host' PowerState=$power Boot override: $(echo "$SYS" | jq -r '.Boot | "\(.BootSourceOverrideEnabled) -> \(.BootSourceOverrideTarget) (\(.BootSourceOverrideMode))"')"
-if [ "$have" != "$want" ] && [ "${have%%.*}" != "$want" ]; then
-  echo "refusing: HostName '$host' is not '$NODE'. Check the BMC address." >&2; exit 1
+okid=0
+[ -n "$NODE" ] && { [ "$have" = "$want" ] || [ "${have%%.*}" = "$want" ]; } && okid=1
+[ -n "$SERIAL" ] && { [ "$serial" = "$SERIAL" ] || echo "$host" | grep -qF "$SERIAL"; } && okid=1
+if [ $okid -eq 0 ]; then
+  echo "refusing: this BMC is HostName '$host', Serial '$serial'; that is not ${NODE:+node '$NODE'}${NODE:+${SERIAL:+ or }}${SERIAL:+serial '$SERIAL'}. Check the BMC address." >&2; exit 1
 fi
 [ "$ACTION" = status ] && exit 0
 

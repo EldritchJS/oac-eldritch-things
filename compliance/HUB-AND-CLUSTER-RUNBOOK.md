@@ -1996,12 +1996,15 @@ owners** that sort ahead of `Hard Disk` and shadow it — here, a
 `Red Hat Enterprise Linux` and an `ironic1` entry. Delete them with
 `efibootmgr -b <n> -B` once the node is up.
 
-`tools/bmc-node.sh --bmc <ip> --node <name> boot-disk-once` sets the one-time
+`tools/bmc-node.sh --bmc <ip> --serial <serial> boot-disk-once` sets the one-time
 override and `boot-clear` cancels it; `status` only reads. Each action reads the
-BMC's `HostName` first and refuses unless it is the node you named. The
+BMC's `HostName` and serial first and refuses unless they are the node you
+named (`--serial` on a Lenovo XCC, whose HostName is `XCC-<type>-<serial>`; `--node`
+on a BMC that reports the node's name). The
 password comes from `BMC_PASS` or `--pass-file`/`--pass-line`, never the
-command line. It is written against Redfish and tested against a fake one;
-check `status` on a real XCC before relying on `boot-disk-once`.
+command line, and `~/bmcpw.txt`-style `label: password` lines work. `status` was run
+on a real XCC (compliant-dev spare U19-N01: On, Health OK). The set, clear and
+power-off actions have been tried only against a fake Redfish.
 
 ### 13.5 Approve the CSRs by hand
 
