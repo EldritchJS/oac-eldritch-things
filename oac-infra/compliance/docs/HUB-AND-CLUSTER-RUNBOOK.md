@@ -77,8 +77,9 @@ build host does it (4.2).
 **Checkouts:**
 
 ```
-git clone https://github.com/CCI-MOC/oac-apps.git ~/oat/oac-apps
-git clone https://github.com/CCI-MOC/oac-infra.git ~/oat/oac-infra
+export OAT=<base directory>   # where the checkouts live
+git clone https://github.com/CCI-MOC/oac-apps.git $OAT/oac-apps
+git clone https://github.com/CCI-MOC/oac-infra.git $OAT/oac-infra
 ```
 
 **Shell setup**, for every session (the profile names end in the MOC AWS
@@ -458,7 +459,7 @@ rejects every token.
 
 ```
 aws sso login --profile $CO
-cd ~/oat/oac-apps
+cd $OAT/oac-apps
 KUBECONFIG=$HUB AWS_PROFILE=$CO CLUSTER_NAME=<hub> bootstrap/setup-oidc.sh -f
 ```
 
@@ -503,7 +504,7 @@ Install the OpenShift GitOps operator and its ArgoCD instance first
 (about 5 minutes); the bootstrap Application needs its CRDs.
 
 ```
-cd ~/oat/oac-apps
+cd $OAT/oac-apps
 KUBECONFIG=$HUB bootstrap/setup-gitops.sh
 helm template bootstrap ./bootstrap --set hubName=<hub> | KUBECONFIG=$HUB oc apply -f -
 KUBECONFIG=$HUB oc -n openshift-gitops get applications.argoproj.io      # all Synced, Healthy, after about 30 minutes
@@ -520,7 +521,7 @@ Argo does not retry a failed commit.
 ### 4.8 Storage, TLS only, before any volume
 
 ```
-cd ~/oat/oac-infra/compliance
+cd $OAT/oac-infra/compliance
 KUBECONFIG=$HUB AWS_PROFILE=$SM $OAT/oac-infra/scripts/hub-preflight.sh <hub>   # every check PASS
 KUBECONFIG=$HUB oc get sc                  # pure-fb-nfsv4 (default), TLS
 KUBECONFIG=$HUB oc -n nfs-tls get pods     # tlshd Running on every node
@@ -805,7 +806,7 @@ loaded by a ruler and evaluating (T-28) - because each of those fails
 silently and leaves the rest looking healthy.
 
 ```
-cd ~/oat/oac-apps/compliance/tests
+cd $OAT/oac-apps/compliance/tests
 KUBECONFIG=$HUB ./verify.sh
 ```
 
@@ -1290,7 +1291,7 @@ like the app is already gone.
    and the ingress certificate is not issued:
 
    ```
-   cd ~/oat/oac-apps
+   cd $OAT/oac-apps
    KUBECONFIG=$W0 AWS_PROFILE=$CO CLUSTER_NAME=<cluster> bootstrap/setup-oidc.sh -f -n
    curl -s <oidc-bucket-url>/<cluster>/.well-known/openid-configuration | jq .issuer
    ```

@@ -324,7 +324,7 @@ add the hub's two networks to the "OAC Networks" table at the top: its cluster
 VLAN and CIDR, and a `PureStorage <hub>` row with its VLAN and CIDR.
 
 **Done when:** the PR is open and its checks pass, and
-`~/oat/oac-infra/scripts/check-node-lists.py` is not yet applicable
+`$OAT/oac-infra/scripts/check-node-lists.py` is not yet applicable
 (it needs the hub's `portworx.yaml` from step 17). Get the PR approved and
 merged: step 11 builds from `main`.
 

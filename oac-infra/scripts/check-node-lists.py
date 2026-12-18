@@ -10,7 +10,7 @@ silently when a node is missing:
 
 Read-only. Exit 1 if anything disagrees.
 
-  check-node-lists.py <hub> --infra ~/oat/oac-infra --apps ~/oat/oac-apps
+  check-node-lists.py <hub> --infra <oac-infra checkout> --apps <oac-apps checkout>
 """
 import argparse
 import re

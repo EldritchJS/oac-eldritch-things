@@ -53,7 +53,7 @@ What the checklist calls, in `oac-infra` `scripts/` and `compliance/`, and in `o
 | What | Files | Calls out to | Note |
 |---|---|---|---|
 | Node and BMC tools | `oac-infra/scripts/`: `bmc-node.sh`, `approve-node-csrs.sh`, `retire-workers.sh`. `oac-apps/compliance/tools/aide-reinit.sh` | `oc`, `jq`, `curl` | Self-contained. No other file needed |
-| List check | `oac-infra/scripts/check-node-lists.py` | reads oac-infra and oac-apps | Defaults point at nothing: `--infra` and `--apps` are required arguments, and only its docstring example names `~/oat/...`; the build docs pass the paths explicitly |
+| List check | `oac-infra/scripts/check-node-lists.py` | reads oac-infra and oac-apps | Defaults point at nothing: `--infra` and `--apps` are required arguments, and only its docstring example names example paths; the build docs pass the paths explicitly |
 | Acceptance checks | `oac-apps/compliance/tests/verify.sh`, `oac-infra/scripts/hub-preflight.sh` | `oac-apps/compliance/lib/` (`tls-probe.py`, `gpu-claims.py`), `oac-apps/scripts/vms/` | **Mostly.** `verify.sh` finds `lib/` and the accepted lists through `VERIFY_LIB_DIR` and `VERIFY_DATA_DIR`; the defaults are this layout |
 | Accepted-exception lists | `oac-apps/compliance/tests/*-accepted.txt`, `baseline-*.txt` | read by `verify.sh` | Evidence, not code. These are what "known and accepted" means |
 | The procedure | `oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`, `BUILD.md`, `RUNBOOK-AUTOMATION.md` and the build documents | none | Some of the runbook's links point at documents that are not included; they are plain text |
