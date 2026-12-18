@@ -76,7 +76,7 @@ pod_ready_lines() {
   oc get pods -n "$GPU_NS" --field-selector spec.nodeName="$NODE" \
      -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{"\n"}{end}' 2>/dev/null
 }
-match() { printf '%s\n' "$1" | grep -qE "$2"; }
+match() { grep -qE "$2" <<<"$1"; }
 
 ready_container() {
   local n lines

@@ -53,7 +53,7 @@ KEEP_VM="${KEEP_VM:-0}"
 
 # Everything below runs as the logged-in user, with no system:admin
 # impersonation. Migration is not granted to project users by default — apply
-# migrate-rbac.yaml once per namespace first (see README).
+# migrate-rbac.yaml once per namespace first.
 
 WORKDIR=""
 PASSED=0
@@ -246,7 +246,7 @@ fi
 pass "CDI provisioned the root disk (DataVolume Succeeded)"
 
 PVC_MODES="$(oc get pvc "${DV_NAME}" -n "${NAMESPACE}" -o jsonpath='{.spec.accessModes[*]}' 2>/dev/null || echo "")"
-if printf '%s' "${PVC_MODES}" | grep -qw ReadWriteMany; then
+if grep -qw ReadWriteMany <<<"${PVC_MODES}"; then
   pass "Root disk is ReadWriteMany (a shared disk is what lets it move between nodes)"
 else
   fail "Root disk is ReadWriteMany (got '${PVC_MODES}') — the VM will be pinned to one node"
@@ -325,14 +325,14 @@ pass "VM booted and reached Ready"
 
 SSH_HELP="$(virtctl ssh --help 2>&1 || true)"
 SSH_OPTS=(-i "${SSH_KEY}")
-if printf '%s' "${SSH_HELP}" | grep -q -- '--local-ssh-opts'; then
+if grep -q -- '--local-ssh-opts' <<<"${SSH_HELP}"; then
   SSH_OPTS+=(-t "-o StrictHostKeyChecking=no" -t "-o UserKnownHostsFile=/dev/null")
 fi
-if printf '%s' "${SSH_HELP}" | grep -q -- '--known-hosts'; then
+if grep -q -- '--known-hosts' <<<"${SSH_HELP}"; then
   : > "${WORKDIR}/known_hosts"
   SSH_OPTS+=(--known-hosts "${WORKDIR}/known_hosts")
 fi
-if printf '%s' "${SSH_HELP}" | grep -qE -- '--local-ssh([^-]|$)'; then
+if grep -qE -- '--local-ssh([^-]|$)' <<<"${SSH_HELP}"; then
   SSH_OPTS+=(--local-ssh=true)
 fi
 
@@ -354,7 +354,7 @@ wait_for_guest_ssh() {
   local i
   for i in $(seq 1 "${POLL_ATTEMPTS}"); do
     if guest_ssh "echo GUEST_SSH_READY"; then
-      if printf '%s' "${SSH_OUT}" | grep -q GUEST_SSH_READY; then
+      if grep -q GUEST_SSH_READY <<<"${SSH_OUT}"; then
         echo "Guest SSH is up after ${i} attempt(s) ($1)."
         return 0
       fi
@@ -401,7 +401,7 @@ fi
 # guest-visible outage — measured from inside, with no network in the way.
 echo "Starting in-guest heartbeat (${HEARTBEAT_INTERVAL}s interval)..."
 guest_ssh "rm -f /tmp/heartbeat; setsid nohup sh -c 'while true; do date +%s.%N; sleep ${HEARTBEAT_INTERVAL}; done' > /tmp/heartbeat 2>/dev/null < /dev/null & sleep 1; test -s /tmp/heartbeat && echo HEARTBEAT_RUNNING"
-if printf '%s' "${SSH_OUT}" | grep -q HEARTBEAT_RUNNING; then
+if grep -q HEARTBEAT_RUNNING <<<"${SSH_OUT}"; then
   pass "In-guest heartbeat started"
 else
   warn "Heartbeat did not start — the migration will still be checked, but downtime cannot be measured"
@@ -498,7 +498,7 @@ fi
 
 FETCHED=""
 guest_ssh "cat /home/${GUEST_USER}/migration-marker.txt 2>/dev/null" && FETCHED="${SSH_OUT}"
-if printf '%s' "${FETCHED}" | grep -q "${MARKER_TOKEN}"; then
+if grep -q "${MARKER_TOKEN}" <<<"${FETCHED}"; then
   pass "Disk followed the VM — marker still readable on the new node"
 else
   fail "Disk followed the VM — ${MARKER_TOKEN} not readable after migration"

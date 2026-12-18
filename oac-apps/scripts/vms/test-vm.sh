@@ -198,16 +198,16 @@ oc wait --for=condition=Ready "vmi/${VM_NAME}" -n "${NAMESPACE}" --timeout="${TI
 # former, so a loose test passes an unknown flag and every call fails.
 SSH_HELP="$(virtctl ssh --help 2>&1 || true)"
 SSH_OPTS=(-i "${SSH_KEY}")
-if printf '%s' "${SSH_HELP}" | grep -q -- '--local-ssh-opts'; then
+if grep -q -- '--local-ssh-opts' <<<"${SSH_HELP}"; then
   # Without these the local ssh binary aborts on the unknown host key. The VM is
   # new every run, so its key is never in known_hosts.
   SSH_OPTS+=(-t "-o StrictHostKeyChecking=no" -t "-o UserKnownHostsFile=/dev/null")
 fi
-if printf '%s' "${SSH_HELP}" | grep -q -- '--known-hosts'; then
+if grep -q -- '--known-hosts' <<<"${SSH_HELP}"; then
   : > "${WORKDIR}/known_hosts"
   SSH_OPTS+=(--known-hosts "${WORKDIR}/known_hosts")
 fi
-if printf '%s' "${SSH_HELP}" | grep -qE -- '--local-ssh([^-]|$)'; then
+if grep -qE -- '--local-ssh([^-]|$)' <<<"${SSH_HELP}"; then
   SSH_OPTS+=(--local-ssh=true)
 fi
 
@@ -225,7 +225,7 @@ RESULT=""
 for i in $(seq 1 "${POLL_ATTEMPTS}"); do
   if guest_ssh "cat /tmp/selftest-report 2>/dev/null"; then
     RESULT="$(grep -v 'different from the KubeVirt version\|^Client Version:\|^Server Version:\|Permanently added' "${SSH_LOG}" || true)"
-    if printf '%s' "${RESULT}" | grep -q "TESTS_COMPLETE"; then
+    if grep -q "TESTS_COMPLETE" <<<"${RESULT}"; then
       echo "Guest reported TESTS_COMPLETE after ${i} attempt(s)."
       break
     fi
@@ -248,7 +248,7 @@ SCP_LOG="${WORKDIR}/scp.log"
 FETCHED=""
 
 SCP_OPTS=("${SSH_OPTS[@]}")
-if printf '%s' "${SSH_HELP}" | grep -q -- '--local-ssh-opts'; then
+if grep -q -- '--local-ssh-opts' <<<"${SSH_HELP}"; then
   # -O forces the legacy scp protocol. Modern scp defaults to SFTP, and cirros
   # has no /usr/libexec/sftp-server, so the default fails with "Connection closed".
   SCP_OPTS+=(-t "-O")
@@ -272,7 +272,7 @@ echo "=== 5. Verdict ==="
 FAILED=0
 
 check() { # check <token> <human description>
-  if printf '%s' "${RESULT}" | grep -q "$1"; then
+  if grep -q "$1" <<<"${RESULT}"; then
     echo "  ✅ $2"
   else
     echo "  ❌ $2"
@@ -294,7 +294,7 @@ check "PING_TEST_PASSED" "Egress ICMP  — VM can ping out (8.8.8.8)"
 check "DNS_TEST_PASSED"  "Egress DNS   — VM can resolve example.com"
 check "HTTP_TEST_PASSED" "Egress HTTP  — VM can fetch http://example.com"
 
-if printf '%s' "${FETCHED}" | grep -q "${NONCE}"; then
+if grep -q "${NONCE}" <<<"${FETCHED}"; then
   echo "  ✅ Inbound file transfer — scp landed ${NONCE} on the guest filesystem"
 else
   echo "  ❌ Inbound file transfer — scp of ${NONCE} not verifiable in guest"

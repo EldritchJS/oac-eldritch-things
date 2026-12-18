@@ -9,7 +9,7 @@ Test suites for OpenShift Virtualization:
 
 ## Prerequisites
 
-All three require `oc` and `virtctl`, authenticated to the target cluster, with OpenShift Virtualization installed (see `component-checks/oc-virt-checks.sh`). `virtctl` is not bundled with `oc`; get its download URL with:
+All three require `oc` and `virtctl`, authenticated to the target cluster, with OpenShift Virtualization installed. `virtctl` is not bundled with `oc`; get its download URL with:
 
 ```bash
 oc get consoleclidownload virtctl-clidownloads-kubevirt-hyperconverged -o jsonpath='{.spec.links[*].href}'
@@ -68,7 +68,7 @@ cd scripts/vms
 oc apply -f net-test-vm.yaml
 ```
 
-Requires `oc` and `virtctl`, authenticated to the target cluster, with OpenShift Virtualization installed (see `component-checks/oc-virt-checks.sh`).
+Requires `oc` and `virtctl`, authenticated to the target cluster, with OpenShift Virtualization installed.
 
 ## Steps
 
@@ -121,7 +121,7 @@ Takes roughly 3-4 minutes end to end and deletes everything it created on exit.
 
 | # | Check | Why it matters |
 |---|-------|----------------|
-| 1 | DataVolume reaches `Succeeded` | CDI actually provisions a disk. `oc-virt-checks.sh` only confirms the CDI operators are `Available`, which is a weaker claim |
+| 1 | DataVolume reaches `Succeeded` | CDI actually provisions a disk. Checking only that the CDI operators are `Available` is a weaker claim |
 | 2 | PVC is `Bound` at the requested size | The StorageClass serves VM disks, not just pod volumes |
 | 3 | VMI `volumeStatus` shows `rootdisk` backed by the PVC | The VM really booted off persistent storage, not an ephemeral disk |
 | 4 | Guest answers `virtctl ssh` | cloud-init ran and the image is a usable guest |

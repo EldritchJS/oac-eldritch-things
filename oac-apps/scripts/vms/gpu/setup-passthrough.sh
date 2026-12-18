@@ -66,13 +66,13 @@ iommu_remediation() {
   # Probe the API directly — BSD grep on macOS does not support \b, which made
   # an api-resources grep silently false-negative on a standalone cluster.
   if oc get machineconfigpools >/dev/null 2>&1; then
-    info "Apply the kernel arguments. This reboots the node:"
-    info "  oc process --local -f iommu-machineconfig.yaml | oc apply ${AS_ADMIN} -f -"
-    info "  oc label node ${NODE} node-role.kubernetes.io/gpu-virt= ${AS_ADMIN}"
+    info "Add the IOMMU kernel arguments (amd_iommu=on iommu=pt, or"
+    info "intel_iommu=on iommu=pt) with a MachineConfig for the node's pool."
+    info "This reboots the node."
   else
     info "This cluster has no MachineConfig API — it is a hosted control plane"
     info "(controlPlaneTopology=$(oc get infrastructure cluster -o jsonpath='{.status.controlPlaneTopology}' 2>/dev/null || echo unknown))."
-    info "iommu-machineconfig.yaml does NOT apply here. Kernel arguments must be"
+    info "A MachineConfig does NOT apply here. Kernel arguments must be"
     info "set on the NodePool backing these workers, from the management cluster:"
     info "  oc patch nodepool <pool> -n <hosted-cluster-ns> --type=merge \\"
     info "    -p '{\"spec\":{\"config\":[{\"name\":\"gpu-virt-iommu\"}]}}'"
@@ -205,7 +205,7 @@ if [ "${KUBEVIRT_OK}" = "true" ]; then
 else
   fail "Node is virtualization-schedulable (kubevirt.io/schedulable=${KUBEVIRT_OK:-<unset>})"
   info "OpenShift Virtualization either is not installed or is not running on this node."
-  info "Check with: component-checks/oc-virt-checks.sh"
+  info "Check the HyperConverged and the virt-handler pods in openshift-cnv."
 fi
 
 echo ""
@@ -216,7 +216,6 @@ echo "=== 2. IOMMU ==="
 # requested — but reading sysfs needs a debug pod, which plenty of accounts
 # cannot create. So: try the direct check, and fall back to NFD's record of the
 # kernel build config, which every authenticated user can read.
-IOMMU_STATE=""
 if IOMMU_OUT="$(oc debug "node/${NODE}" --quiet -- chroot /host sh -c \
       'ls /sys/kernel/iommu_groups 2>/dev/null | wc -l; cat /proc/cmdline;
        if [ -d /sys/module/vfio ]; then
@@ -225,7 +224,6 @@ if IOMMU_OUT="$(oc debug "node/${NODE}" --quiet -- chroot /host sh -c \
   IOMMU_GROUPS="$(printf '%s' "${IOMMU_OUT}" | head -1 | tr -d '[:space:]')"
   CMDLINE="$(printf '%s' "${IOMMU_OUT}" | sed -n '2p')"
   VFIO_TYPE1="$(printf '%s' "${IOMMU_OUT}" | sed -n '3p')"
-  IOMMU_STATE="${IOMMU_GROUPS}"
   echo "  IOMMU groups: ${IOMMU_GROUPS:-0}"
   echo "  cmdline:      ${CMDLINE}"
   if [ "${IOMMU_GROUPS:-0}" -gt 0 ] 2>/dev/null; then
@@ -273,7 +271,7 @@ for key in ("AMD_IOMMU", "INTEL_IOMMU", "IOMMU_SUPPORT", "VFIO_PCI", "VFIO_IOMMU
 
   if [ -n "${KCFG}" ]; then
     printf '%s\n' "${KCFG}" | sed 's/^/     CONFIG_/'
-    if printf '%s' "${KCFG}" | grep -qE '^(AMD|INTEL)_IOMMU=y'; then
+    if grep -qE '^(AMD|INTEL)_IOMMU=y' <<<"${KCFG}"; then
       warn "IOMMU driver is compiled in, so it is very likely active already"
       info "Confirm for certain once a debug pod is possible:"
       info "  oc debug node/${NODE} -- chroot /host ls /sys/kernel/iommu_groups | wc -l"
@@ -355,7 +353,7 @@ CURRENT_PHD="$(hco_pci_devices)"
 echo "  apiVersion:     ${HCO_APIVERSION:-<unknown>}"
 echo "  pciHostDevices: $([ "${CURRENT_PHD}" = "[]" ] && echo "<none>" || echo "${CURRENT_PHD}")"
 
-if [ -n "${PCI_ID}" ] && printf '%s' "${CURRENT_PHD}" | grep -qi "${PCI_ID}"; then
+if [ -n "${PCI_ID}" ] && grep -qi "${PCI_ID}" <<<"${CURRENT_PHD}"; then
   pass "KubeVirt already permits ${PCI_ID}"
   PHD_NEEDED=0
 else
@@ -399,13 +397,8 @@ elif [ -z "${CPU_POLICY}" ]; then
 else
   fail "kubelet on ${NODE} runs the static CPU manager"
   if oc get machineconfigpools >/dev/null 2>&1; then
-    POOL="$(oc get node "${NODE}" -o json | python3 -c '
-import json,sys
-roles=[k.split("/",1)[1] for k in json.load(sys.stdin)["metadata"]["labels"] if k.startswith("node-role.kubernetes.io/")]
-print(next((r for r in roles if r not in ("worker","master","control-plane")), ""))')"
-    info "Apply it through the node's own pool (${POOL:-none yet; gpu-virt is the default}). This reboots ${NODE}:"
-    info "  oc process --local -f cpumanager-kubeletconfig.yaml -p MCP_NAME=${POOL:-gpu-virt} | oc apply ${AS_ADMIN} -f -"
-    [ -n "${POOL}" ] || info "  oc label node ${NODE} node-role.kubernetes.io/gpu-virt= ${AS_ADMIN}"
+    info "Set cpuManagerPolicy: static in a KubeletConfig for the node's pool."
+    info "This reboots ${NODE}."
   else
     info "Hosted control plane: the kubelet config comes from the NodePool in the"
     info "management cluster. That is a platform-team request."
@@ -426,9 +419,10 @@ if [ "${APPLY}" != "1" ]; then
   [ "${RATIO_NEEDED}" = "1" ] && echo "  - set HyperConverged maxHotplugRatio to 1 (applies to every VM on the cluster)"
   echo ""
   echo "Flipping the label TEARS DOWN the container GPU stack on ${NODE}."
-  echo "Drain GPU pods off it first, or use test-gpu-switch.sh, which does the"
-  echo "drain and times the whole transition."
-  exit $([ "${FAILED}" -gt 0 ] && echo 1 || echo 0)
+  echo "Drain GPU pods off it first. scripts/gpu/gpu-switch-timing.sh times the"
+  echo "transition and refuses to run while any pod holds a GPU."
+  [ "${FAILED}" -gt 0 ] && exit 1
+  exit 0
 fi
 
 echo ""
@@ -522,7 +516,7 @@ print(json.dumps({"spec": {"virtualization": body} if nested else body}))
   # Read it back. A patch against a field the served API version does not
   # define is pruned and still exits 0, so "the patch succeeded" proves
   # nothing — only re-reading the object does.
-  if printf '%s' "$(hco_pci_devices)" | grep -qi "${PCI_ID}"; then
+  if grep -qi "${PCI_ID}" <<<"$(hco_pci_devices)"; then
     pass "KubeVirt now permits ${PCI_ID} as ${GPU_RESOURCE}"
   else
     fail "Patch was accepted but ${PCI_ID} is not in permittedHostDevices"

@@ -75,7 +75,7 @@ jp() { oc get "$1" "${2:-}" ${3:+-n "$3"} -o jsonpath="$4" 2>/dev/null; }
 # pipeline as failed even though the match succeeded. That produced a false
 # "no driver daemonset Running" here once already.
 pods_on() { oc get pods -n "$1" --field-selector "spec.nodeName=$2" --no-headers 2>/dev/null; }
-has_line() { printf '%s\n' "$1" | grep -qE "$2"; }
+has_line() { grep -qE "$2" <<<"$1"; }
 
 # --------------------------------------------------------------- T-01 ------
 run_t01() {
@@ -780,7 +780,7 @@ run_t16() {
   done
   [ -z "$bad_nodes" ] && ok "AIDE clean on all $(echo $nodes | wc -w | tr -d ' ') nodes" \
     || bad "AIDE not clean:$bad_nodes — oc get fileintegritynodestatuses -n $ns"
-  jp prometheusrule file-integrity "$ns" '{.metadata.name}' | grep -q . \
+  grep -q . <<<"$(jp prometheusrule file-integrity "$ns" '{.metadata.name}')" \
     && ok "alert rule file-integrity present (NB: Alertmanager has no receiver yet)" \
     || bad "PrometheusRule file-integrity missing"
 }
@@ -1066,7 +1066,7 @@ run_t29() {
   while read -r pool c want have; do
     [ -n "$pool" ] || continue
     if [ "${want:-1}" = "${have:-0}" ]; then ok "NodePool $c/$pool has ${have:-0} of ${want:-1} nodes"
-    elif [ -n "${PARKED_NODEPOOLS:-}" ] && printf '%s\n' "$c/$pool" | grep -qE "$PARKED_NODEPOOLS"; then
+    elif [ -n "${PARKED_NODEPOOLS:-}" ] && grep -qE "$PARKED_NODEPOOLS" <<<"$c/$pool"; then
       info "NOTE NodePool $c/$pool has ${have:-0} of ${want:-1} nodes, parked by PARKED_NODEPOOLS"
     else bad "NodePool $c/$pool has ${have:-0} of ${want:-1} nodes"; fi
   done <<< "$(oc get nodepool -A -o jsonpath='{range .items[*]}{.metadata.name} {.spec.clusterName} {.spec.replicas} {.status.replicas}{"\n"}{end}' 2>/dev/null)"
@@ -1164,7 +1164,7 @@ print(pods, len(recent), max([n for n, _ in recent] or [0]), " ".join(sorted(set
     c=$(printf '%s\n' "$logs" | grep -c 'rate limit exceeded'); rate=$((rate+c))
     c=$(printf '%s\n' "$logs" | grep -c 'max entry size'); size=$((size+c))
   done
-  if oc get lokistack -n openshift-logging -o name 2>/dev/null | grep -q .; then
+  if grep -q . <<<"$(oc get lokistack -n openshift-logging -o name 2>/dev/null)"; then
     [ "$size" = 0 ] && ok "no audit lines dropped for size in the last 10 minutes" \
       || bad "$size audit line(s) over Loki's line size limit in the last 10 minutes: dropped"
     [ "$rate" = 0 ] && ok "Loki under its rate limit in the last 10 minutes" \
@@ -1297,7 +1297,7 @@ run_t26() {
   local raw out total live
   raw=$(oc get secret alertmanager-main -n openshift-monitoring -o jsonpath='{.data.alertmanager\.yaml}' 2>/dev/null | base64 -d 2>/dev/null)
   if [ -z "$raw" ]; then
-    if jp configmap cluster-monitoring-config openshift-monitoring '{.data.config\.yaml}' | grep -qE 'alertmanagerMain:' ; then
+    if grep -qE 'alertmanagerMain:' <<<"$(jp configmap cluster-monitoring-config openshift-monitoring '{.data.config\.yaml}')"; then
       skip "no alertmanager-main secret; alertmanagerMain is configured in cluster-monitoring-config, check it by hand"
     else
       bad "no alertmanager-main secret in openshift-monitoring"
@@ -1920,7 +1920,7 @@ run_t36() {
   [ -z "$nncp_hosts" ] && info "no br-storage NodeNetworkConfigurationPolicy: only the default route is checked"
   for n in $(oc get nodes -o jsonpath='{.items[*].metadata.name}'); do
     out=$(node_probe "$n") || { bad "$n  could not run the node probe"; continue; }
-    want=0; echo "$nncp_hosts" | grep -qx "$n" && want=1
+    want=0; grep -qx "$n" <<<"$nncp_hosts" && want=1
     t36_eval "$n" "$want" "$out"
   done
 }

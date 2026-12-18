@@ -33,7 +33,7 @@
 #   DISK_IMAGE      VM containerDisk (default quay.io/kubevirt/cirros-container-disk-demo)
 # Exit: 0 checks 1-7 held, 1 one did not, 2 could not run.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 2
 
 NODE_A="${NODE_A:-}"; NODE_B="${NODE_B:-}"
 PREFIX="${PREFIX:-gpu-pin}"

@@ -7,8 +7,8 @@ set -euo pipefail
 # workload when you are done; do not leave it running overnight.
 #
 # Free by comparison: tests/verify.sh (T-06/T-07 only read node state) and
-# gpu-switch-timing.sh / preflight.sh, which refuse to run if anything is
-# already holding a GPU and never add a claim themselves.
+# gpu-switch-timing.sh, which refuses to run if anything is already
+# holding a GPU and never adds a claim itself.
 # ---------------------------------------------------------------------------
 
 # Automated proof that a VM on OpenShift Virtualization can be given a whole
@@ -138,10 +138,6 @@ SSH_TIMEOUT="${SSH_TIMEOUT:-45}"
 # Driver and toolkit installs are long and talk to the network.
 INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-1500}"
 KEEP_VM="${KEEP_VM:-0}"
-# 1 keeps every GPU driver (nvidia*, nouveau) from loading in the guest,
-# from its first boot: test-gpu-memclear.sh reads a fresh VM's GPU memory
-# before anything has touched it. Use with MAX_TIER=1.
-NO_GPU_DRIVER="${NO_GPU_DRIVER:-0}"
 # Pin the VM to one node, e.g. to test a second passthrough node, or to
 # measure bandwidth on the node a container figure came from. Empty: any.
 NODE="${NODE:-}"
@@ -276,7 +272,7 @@ fi
 # HyperConverged v1 moved permittedHostDevices under .spec.virtualization while
 # v1beta1 keeps it top-level, and both are served — query both layouts.
 PERMITTED="$(oc get hyperconverged -A -o jsonpath='{.items[*].spec.permittedHostDevices.pciHostDevices}{.items[*].spec.virtualization.permittedHostDevices.pciHostDevices}' 2>/dev/null || echo "")"
-if printf '%s' "${PERMITTED}" | grep -q "${GPU_RESOURCE}"; then
+if grep -q "${GPU_RESOURCE}" <<<"${PERMITTED}"; then
   echo "KubeVirt permits ${GPU_RESOURCE}: yes"
 else
   echo "❌ ${GPU_RESOURCE} is advertised by the device plugin but is NOT in"
@@ -416,15 +412,6 @@ users:
       - ${SSH_PUBKEY}
 ssh_pwauth: false
 EOF
-if [ "${NO_GPU_DRIVER}" = "1" ]; then
-  # bootcmd runs early on every boot. It may run after udev has loaded a
-  # driver on the first boot, so the memclear test checks the guest's kernel
-  # log and the GPUs' bound drivers before it trusts a scan.
-  cat >> "${WORKDIR}/user-data" <<'EOF'
-bootcmd:
-  - printf 'blacklist %s\ninstall %s /bin/false\n' nvidia nvidia nvidia_uvm nvidia_uvm nvidia_drm nvidia_drm nvidia_modeset nvidia_modeset nouveau nouveau > /etc/modprobe.d/no-gpu-driver.conf
-EOF
-fi
 
 # The driver install is deliberately NOT in cloud-init: inline userdata is
 # capped at 2048 bytes and these namespaces cannot create secrets, so anything
@@ -552,14 +539,14 @@ fi
 
 SSH_HELP="$(virtctl ssh --help 2>&1 || true)"
 SSH_OPTS=(-i "${SSH_KEY}")
-if printf '%s' "${SSH_HELP}" | grep -q -- '--local-ssh-opts'; then
+if grep -q -- '--local-ssh-opts' <<<"${SSH_HELP}"; then
   SSH_OPTS+=(-t "-o StrictHostKeyChecking=no" -t "-o UserKnownHostsFile=/dev/null")
 fi
-if printf '%s' "${SSH_HELP}" | grep -q -- '--known-hosts'; then
+if grep -q -- '--known-hosts' <<<"${SSH_HELP}"; then
   : > "${WORKDIR}/known_hosts"
   SSH_OPTS+=(--known-hosts "${WORKDIR}/known_hosts")
 fi
-if printf '%s' "${SSH_HELP}" | grep -qE -- '--local-ssh([^-]|$)'; then
+if grep -qE -- '--local-ssh([^-]|$)' <<<"${SSH_HELP}"; then
   SSH_OPTS+=(--local-ssh=true)
 fi
 
@@ -582,7 +569,7 @@ echo ""
 echo "=== 3. Reaching the guest ==="
 GUEST_UP=0
 for i in $(seq 1 "${POLL_ATTEMPTS}"); do
-  if guest_ssh "echo GUEST_SSH_READY" && printf '%s' "${SSH_OUT}" | grep -q GUEST_SSH_READY; then
+  if guest_ssh "echo GUEST_SSH_READY" && grep -q GUEST_SSH_READY <<<"${SSH_OUT}"; then
     echo "Guest SSH is up after ${i} attempt(s)."
     GUEST_UP=1
     break
@@ -681,11 +668,11 @@ sudo modprobe nvidia || true"
   done
   if [ "${SMI_OK}" = 1 ]; then
     echo "${SSH_OUT}" | sed 's/^/  /'
-    if printf '%s' "${SSH_OUT}" | grep -qiE 'NVIDIA|H100|A100|L40'; then
+    if grep -qiE 'NVIDIA|H100|A100|L40' <<<"${SSH_OUT}"; then
       pass "Tier 2 — nvidia-smi reports the card from inside the guest"
       TIER2_OK=1
       # The host has no NVIDIA driver in passthrough mode, so only a guest
-      # can read the firmware. For TESTED_VBIOS in memclear-record.md.
+      # can read the firmware.
       guest_ssh 'nvidia-smi --query-gpu=vbios_version --format=csv,noheader 2>&1 | sort -u' 60 \
         && echo "  vbios=$(printf '%s' "${SSH_OUT}" | tr '\n' ' ')"
     else
@@ -804,7 +791,7 @@ CUEOF
 
   if guest_ssh 'cd /tmp && nvcc -O2 -o gpucheck gpucheck.cu 2>&1 && ./gpucheck' 300; then
     echo "${SSH_OUT}" | sed 's/^/  /'
-    if printf '%s' "${SSH_OUT}" | grep -q CUDA_COMPUTE_OK; then
+    if grep -q CUDA_COMPUTE_OK <<<"${SSH_OUT}"; then
       pass "Tier 3 — a CUDA kernel ran on every passed-through GPU and returned correct results"
       H2D="$(printf '%s' "${SSH_OUT}" | sed -n 's/^CUDA_H2D //p' | paste -sd ';' - | sed 's/;/; /g')"
       [ -n "${H2D}" ] && echo "     host-to-device bandwidth across the passthrough path: ${H2D}"

@@ -1,40 +1,5 @@
 # Verification suite
 
-## Any cluster: `cluster-acceptance.sh`
-
-Is a cluster set up properly for containers, VMs and GPUs? Works on a
-standalone cluster or a hosted spoke, compliant or not. It finds what the
-cluster has (virtualization, GPU nodes, Compliance Operator scans, hosted
-control plane) and checks only that.
-
-```sh
-export KUBECONFIG=...
-./cluster-acceptance.sh                # read-only, free, a few minutes
-./cluster-acceptance.sh --functional   # also boots test VMs (free)
-./cluster-acceptance.sh --gpu          # also claims GPUs: COSTS MONEY
-```
-
-| Level | Checks |
-|---|---|
-| Read-only | Nodes Ready; one default StorageClass. Compliant clusters: FIPS on every node (T-01), default StorageClass is NFS over TLS. Virtualization: HyperConverged healthy, VM-capable nodes and virt-handler, ReadWriteMany for live migration. GPUs: ClusterPolicy ready, both GPU modes (T-06, T-07), `vfio_iommu_type1` and the IOMMU on passthrough nodes (not `amd_iommu=off`, groups present). GPU VMs (`../lib/gpu-vm-checks.py`): one tenant's GPU VMs per node, no GPU VM with `evictionStrategy` LiveMigrate (its own or the HyperConverged's), every passthrough resource a node advertises permitted on both CRs, no GPU VM on a `containerDisk` (WARN), `sandboxWorkloads` on wherever a node is labelled for VMs. Passthrough nodes compared with what the memory-clearing test ran on (`../../scripts/vms/gpu/memclear-record.md`: kernel, device, reset method; WARN until the GPU firmware is recorded). Billing (T-17) last |
-| `--functional` | `../../scripts/vms/test-vm.sh`, `test-vm-storage.sh`, `test-vm-migration.sh` in a throwaway project |
-| `--gpu` | `test-gpu-pod.sh` (a CUDA sample in a pod) and `../../scripts/vms/gpu/test-gpu-vm.sh` (CUDA in a VM) |
-
-Results, read-only (2026-10-26): 32 PASS, 0 FAIL, 0 WARN on a hub with
-GPUs; 6 PASS, 0 FAIL on one with no VMs or GPUs (those sections skip). Just after a
-GPU node returns to container mode the ClusterPolicy can read `notReady`
-for a few minutes while its DCGM exporter restarts: rerun, don't chase it.
-
-Earlier, on the GPU test cluster (2026-10-20): `--functional` passed all three VM tests,
-and `--gpu` ran CUDA in a pod and in a VM (about 10 minutes of GPU time).
-The billing check then failed only because the VM's project was still
-being deleted; the suite now waits for deletion first, which has not yet
-been re-run. Not yet run on a hosted spoke. Checks that need a debug pod
-report WARN where a spoke does not allow one.
-
-The rest of this page is `verify.sh`, a regression net whose
-generic checks the acceptance suite reuses.
-
 ## `verify.sh`
 
 A regression net for a standalone cluster or hub, covering compliance posture, FIPS, RHACS, and
@@ -113,32 +78,10 @@ with the hub's kubeconfig as well, or they are skipped:
 | T-30 | Unrequested GPU protections | The ClusterPolicy's toolkit sets `ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED=false` (FAIL), and `nvidia-runtimeclass-operator-only` is bound on `Deny` (WARN). oac-apps #208; the harness's C-09. |
 | T-31 | Images outside Red Hat's registries | Every running container image not from a Red Hat registry needs a line in `image-fips-accepted.txt`: `ok:` lines PASS, other lines WARN as recorded gaps, an image with no line FAILs. T-18 starts from operators, so a plain chart's image (object-storage-proxy's HAProxy from Docker Hub) never reached it. The harness's T-31. |
 | T-32 | Registry exceptions | Each registry in the cluster's `allowedRegistries` outside Red Hat's needs a line in `image-fips-accepted.txt`, matched by prefix, so a bare `quay.io` is not covered by a line for `quay.io/redhat-cop`. A registry no running pod uses WARNs as stale. The harness's T-32. |
-| T-33 | Non-RHEL OpenSSL at runtime | The node probe lists every process whose libcrypto is not in a `lib64` directory; pods whose image has a recorded gap WARN, any other FAILs. Go and Java processes do not load libcrypto and are not seen: scan their images with `fips-image-scan.sh` (check-payload). The harness's T-33. |
+| T-33 | Non-RHEL OpenSSL at runtime | The node probe lists every process whose libcrypto is not in a `lib64` directory; pods whose image has a recorded gap WARN, any other FAILs. Go and Java processes do not load libcrypto and are not seen: scan their images with check-payload. The harness's T-33. |
 | T-34 | ACS operator RBAC (RHSB-2026-022) | `rhacs-require-cluster-privileges` (ValidatingAdmissionPolicy and binding) must exist, so only a caller that can list all Secrets and update all Deployments can write SecuredCluster or Central. Missing is FAIL; a binding that only audits or warns is WARN. Skipped where the ACS operator is not installed. |
 | T-35 | ACS resources tainted | No `SecuredCluster` or `Central` has `Tainted=True` (the operator found the default edit or admin ClusterRole able to create one, RHSB-2026-022, and deployed nothing). FAIL on any. Skipped where the ACS operator is not installed. Recovery is `HUB-AND-CLUSTER-RUNBOOK.md` 4.11a. |
 | T-36 | Node network (runbook 6.3, 13.6) | Every node has exactly one IPv4 default route, via `br-ex`. On a node with a `br-storage` NodeNetworkConfigurationPolicy, the `br-storage` bridge must exist with a physical uplink (not only veths), an IPv4 address, and `ipv4.never-default` and `ipv4.ignore-auto-dns` both `yes`; an empty bridge is up and reaches nothing. A bridge on a node with no such policy (a hub's masters carry empty ones) is noted and not checked. Nameserver counts are not checked: they are 1 to 3 on healthy nodes. Skipped on KubeVirt hosted clusters. Runs off the node probe, so it adds no `oc debug`. |
-
-### Unit tests — no cluster needed
-
-`./test-gpu-vm-checks.sh` feeds `lib/gpu-vm-checks.py` synthetic nodes, VMs
-and CRs, so each FAIL path runs: two tenants' GPU VMs on one node, a GPU VM
-that would block drains, a passthrough resource the webhook would reject, a
-GPU VM on a `containerDisk`, a VM label the GPU Operator ignores, a
-sandbox mode other than kubevirt, two GPU tenants pinned to one node, and
-an unlabelled node in the ClusterPolicy's default passthrough mode. A
-properly set up cluster only ever shows the PASS side. Both HyperConverged
-layouts are covered (v1 keeps the settings under `spec.virtualization`).
-
-`./test-remediation-ordering.sh` exercises `lib/select-remediations.py`, the
-stage 2 selector, against synthetic fixtures. It guards the invariant that
-`service-usbguard-enabled` is never applied without
-`usbguard-allow-hid-and-hub` in the same batch — enabling usbguard without the
-HID/hub allow rule can block console keyboards on baremetal.
-
-It exists because that path **cannot be exercised on the live cluster**: the
-operator happened to mark the service rule dependency-blocked, so the
-`BLOCKED` branch short-circuits before the ordering check runs. Untested
-lockout protection is not protection.
 
 ### Not covered here
 
@@ -146,7 +89,6 @@ lockout protection is not protection.
 |---|---|---|
 | GPU switch turnaround | `scripts/gpu/gpu-switch-timing.sh` | **Mutating** — unloads/reloads the driver |
 | Hub infrastructure preflight | `oac-infra/scripts/hub-preflight.sh <hub>` | Checks a hub's infrastructure (BUILD.md I2 to I7), not its compliance, and needs AWS access. Read-only; reads secret metadata, never values. |
-| etcd restore rehearsal | `./etcd-restore-rehearsal.sh` | Creates one temporary pod in `etcd-backup`; restores the newest backup into it, serves it, compares with live. Control plane untouched. |
 | VM networking / storage / migration | `../../scripts/vms/test-vm*.sh` | Creates VMs |
 | GPU-to-VM end-to-end | `../../scripts/vms/gpu/test-gpu-vm.sh` | Creates a GPU VM |
 
@@ -225,9 +167,8 @@ case; a node with GPU workloads to evict will be slower.
 
 The script refuses to run if any pod requests a GPU or any VMI is running, and
 warns if the target node hosts RHACS Central. A label flip evicts nothing, so
-it is safe alongside running non-GPU workloads — but **do not** use the
-cordon/drain path in `../../scripts/vms/gpu/test-gpu-switch.sh` on whichever worker is
-currently hosting `central` and `central-db`.
+it is safe alongside running non-GPU workloads — but **do not** cordon or
+drain whichever worker is currently hosting `central` and `central-db`.
 
 > **Check, do not assume.** Those pods move. They were on `<gpu-node-1>`
 > when this was first written and are on `<gpu-node-2>` as of 2026-10-07,
@@ -295,10 +236,9 @@ use, and listed together so nobody reintroduces them:
    fresh. This produced a bogus "nothing changed" comparison after stage 1.
    Gate on `endTimestamp` being newer than the moment you triggered the rescan.
 8. **`oc exec ... bash -s <<EOF` needs `-i`.** Without it `oc exec` sends no
-   stdin, so `bash -s` runs an empty script and exits 0. The first restore
-   rehearsal "completed" having done nothing; only the empty comparison
-   afterwards gave it away. Every in-pod block in
-   `etcd-restore-rehearsal.sh` now prints a sentinel that the caller checks.
+   stdin, so `bash -s` runs an empty script and exits 0, and nothing
+   reports that it did no work. Have an in-pod block print a sentinel that
+   the caller checks.
 9. **`grep -m1` is the same SIGPIPE trap as #1** (`tar tzf | grep -m1` →
    exit 141 under pipefail). Use a reader that consumes all input
    (`| tail -1`).

@@ -379,16 +379,16 @@ echo "VMI running on node: ${NODE_BEFORE:-unknown}"
 # former, so a loose test passes an unknown flag and every call fails.
 SSH_HELP="$(virtctl ssh --help 2>&1 || true)"
 SSH_OPTS=(-i "${SSH_KEY}")
-if printf '%s' "${SSH_HELP}" | grep -q -- '--local-ssh-opts'; then
+if grep -q -- '--local-ssh-opts' <<<"${SSH_HELP}"; then
   # Without these the local ssh binary aborts on the unknown host key. The VM is
   # new every run, so its key is never in known_hosts.
   SSH_OPTS+=(-t "-o StrictHostKeyChecking=no" -t "-o UserKnownHostsFile=/dev/null")
 fi
-if printf '%s' "${SSH_HELP}" | grep -q -- '--known-hosts'; then
+if grep -q -- '--known-hosts' <<<"${SSH_HELP}"; then
   : > "${WORKDIR}/known_hosts"
   SSH_OPTS+=(--known-hosts "${WORKDIR}/known_hosts")
 fi
-if printf '%s' "${SSH_HELP}" | grep -qE -- '--local-ssh([^-]|$)'; then
+if grep -qE -- '--local-ssh([^-]|$)' <<<"${SSH_HELP}"; then
   SSH_OPTS+=(--local-ssh=true)
 fi
 
@@ -412,7 +412,7 @@ wait_for_guest_ssh() { # wait_for_guest_ssh <label>
     # cloud-init installs the key after boot, so the first attempts legitimately
     # fail with "Permission denied" rather than a connection error.
     if guest_ssh "echo GUEST_SSH_READY"; then
-      if printf '%s' "${SSH_OUT}" | grep -q GUEST_SSH_READY; then
+      if grep -q GUEST_SSH_READY <<<"${SSH_OUT}"; then
         echo "Guest SSH is up after ${i} attempt(s) ($1)."
         return 0
       fi
@@ -445,7 +445,7 @@ echo "=== 4. Writing data to the persistent disk ==="
 MARKER_PATH="/home/${GUEST_USER}/persistence-check.txt"
 echo "Writing ${PERSIST_TOKEN} to ${MARKER_PATH} ..."
 if guest_ssh "printf '%s\n' '${PERSIST_TOKEN}' > ${MARKER_PATH} && sync && cat ${MARKER_PATH}" \
-   && printf '%s' "${SSH_OUT}" | grep -q "${PERSIST_TOKEN}"; then
+   && grep -q "${PERSIST_TOKEN}" <<<"${SSH_OUT}"; then
   pass "Wrote the marker to the guest filesystem and flushed it to disk"
 else
   fail "Wrote the marker to the guest filesystem"
@@ -492,7 +492,7 @@ if wait_for_guest_ssh "after restart"; then
   echo "Reading ${MARKER_PATH} back out of the guest..."
   FETCHED=""
   guest_ssh "cat ${MARKER_PATH} 2>/dev/null" && FETCHED="${SSH_OUT}"
-  if printf '%s' "${FETCHED}" | grep -q "${PERSIST_TOKEN}"; then
+  if grep -q "${PERSIST_TOKEN}" <<<"${FETCHED}"; then
     pass "Data survived the restart — read ${PERSIST_TOKEN} back from the disk"
   else
     fail "Data survived the restart — ${PERSIST_TOKEN} not found in ${MARKER_PATH}"
@@ -519,7 +519,7 @@ fi
 
 # The prerequisite the live-migration test will build on. RWX is what makes the
 # disk movable between nodes; RWO would pin this VM to one host.
-if printf '%s' "${PVC_MODES}" | grep -qw ReadWriteMany; then
+if grep -qw ReadWriteMany <<<"${PVC_MODES}"; then
   echo "  ✅ Root disk is ReadWriteMany — live migration is possible on this storage"
 else
   warn "Root disk access mode is '${PVC_MODES}', not ReadWriteMany — this VM cannot live migrate"

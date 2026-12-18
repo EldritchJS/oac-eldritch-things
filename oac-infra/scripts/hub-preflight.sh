@@ -96,7 +96,7 @@ default_sc=$(oc get storageclass -o jsonpath='{range .items[?(@.metadata.annotat
 default_sc=${default_sc% }
 if [ -z "$default_sc" ] || [ "${default_sc#* }" != "$default_sc" ]; then
   bad "expected exactly one default StorageClass, found '${default_sc}'"
-elif oc get storageclass "$default_sc" -o jsonpath='{.mountOptions}' 2>/dev/null | grep -q 'xprtsec=tls'; then
+elif grep -q 'xprtsec=tls' <<<"$(oc get storageclass "$default_sc" -o jsonpath='{.mountOptions}' 2>/dev/null)"; then
   ok "the default StorageClass, ${default_sc}, mounts with xprtsec=tls"
 else
   bad "the default StorageClass, ${default_sc}, does not mount with xprtsec=tls"; info "portworx.tls: true and nfs_policy: export-policy-tls in the hub's portworx values"

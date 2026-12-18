@@ -2,8 +2,7 @@
 # Is a KubeVirt hosted cluster's GPU NodePool set up the way GPU VMs on the GPU test cluster
 # need (oac-apps #212)? Pods in a GPU VM matched bare metal on time to first
 # token only with host CPUs of the VM's own, which the pool's qosClass
-# Guaranteed gives it (README: "Do pods in a GPU VM get bare-metal NVLink
-# performance?").
+# Guaranteed gives it.
 #
 #   1. Hub: the HostedCluster is available and the NodePool has all its nodes.
 #   2. Hypervisor: each of the pool's VMs runs and holds its GPUs, and with
@@ -115,7 +114,7 @@ while read -r vm _ threads _; do
     done
     echo "gpus=$n smt=$(cat /sys/devices/system/cpu/smt/control 2>/dev/null) cpus=$(nproc) nosmt=$(grep -c -w nosmt /proc/cmdline)"' 2>/dev/null | tail -1)"
   [ -n "$out" ] || { fail "$vm: oc debug in the guest gave nothing"; continue; }
-  gpus= smt= cpus= nosmt=
+  gpus='' smt='' cpus='' nosmt=''
   eval "$(printf '%s' "$out" | tr ' ' '\n' | grep -E '^(gpus|smt|cpus|nosmt)=[A-Za-z0-9-]*$')"
   [ "${gpus:-0}" = "$GPUS" ] && pass "$vm sees $gpus GPU(s)" || fail "$vm sees ${gpus:-0} GPU(s), want $GPUS"
   if [ "${nosmt:-0}" -gt 0 ]; then
