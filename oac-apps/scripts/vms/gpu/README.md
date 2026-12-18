@@ -232,6 +232,10 @@ selector or a project template has to close that gap.
 ## Switch timing
 
 `scripts/gpu/gpu-switch-timing.sh -n <node>` flips a node between modalities
-and times how long until the target mode is serviceable. The measurements
-are in `README-tests.md`, "GPU switch turnaround". It refuses to run if
+and times how long until the target mode is serviceable. Measured on an idle
+cluster: 73s to `vm-passthrough` and 208s back (68s and 247s after
+hardening, with default-deny NetworkPolicies in the GPU operator
+namespace), with no reboot either way. The return leg is slower because the
+driver pod has to build and load its kernel module. Treat these as a floor:
+a node with GPU workloads to evict will be slower. It refuses to run if
 anything holds a GPU.

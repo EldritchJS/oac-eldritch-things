@@ -89,8 +89,8 @@ with the hub's kubeconfig as well, or they are skipped:
 |---|---|---|
 | GPU switch turnaround | `scripts/gpu/gpu-switch-timing.sh` | **Mutating** — unloads/reloads the driver |
 | Hub infrastructure preflight | `oac-infra/scripts/hub-preflight.sh <hub>` | Checks a hub's infrastructure (BUILD.md I2 to I7), not its compliance, and needs AWS access. Read-only; reads secret metadata, never values. |
-| VM networking / storage / migration | `../../scripts/vms/test-vm*.sh` (see [README-vms.md](README-vms.md)) | Creates VMs |
-| GPU-to-VM end-to-end | `../../scripts/vms/gpu/test-gpu-vm.sh` (see [README-vms-gpu.md](README-vms-gpu.md)) | Creates a GPU VM |
+| VM networking / storage / migration | `../../scripts/vms/test-vm*.sh` (see [README-vms.md](../../scripts/vms/README.md)) | Creates VMs |
+| GPU-to-VM end-to-end | `../../scripts/vms/gpu/test-gpu-vm.sh` (see [README-vms-gpu.md](../../scripts/vms/gpu/README.md)) | Creates a GPU VM |
 
 ## Baseline
 
