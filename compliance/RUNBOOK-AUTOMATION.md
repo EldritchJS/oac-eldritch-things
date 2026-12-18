@@ -126,7 +126,7 @@ The rebuild exercises the first-time path (4.x, 6.x) and not day two (13).
 Each should be checked on the rebuilt clusters with `verify.sh` and, where
 it exists, the harness.
 
-## 6. Status, 2026-12-16 (what is built; "in review" is not merged)
+## 6. Status, 2026-12-18 (what is built; "in review" is not merged)
 
 | Item | State |
 |---|---|
@@ -136,13 +136,15 @@ it exists, the harness.
 | `update-agents.yaml` for workers (section 3) | oac-infra [#67](https://github.com/CCI-MOC/oac-infra/pull/67), merged 2026-12-17. It matched on a MAC no BMC host has; now it matches on the BMC address. `--check` against compliant-dev-infra matched all four workload0 hosts. Not run for real |
 | `resume-app-sync.sh` (section 3) | oac-apps [#443](https://github.com/CCI-MOC/oac-apps/pull/443), merged 2026-12-17. Tried on a real app: pause blocked a sync, resume let it through |
 | AIDE re-init helper | `tools/aide-reinit.sh`, in main. Plan mode tried on compliant-dev-infra, compliant-dev-workload0 and se-prod-hub; `--apply` tried 2026-12-17 on one healthy node (compliant-dev-infra moc-r4pcc06u03-n04): it took the annotation and reported a newer Succeeded in about 15 minutes, the node's next scan, so expect that per node. Also run on all four compliant-dev-workload0 nodes, which were Failed (278, 278, 2 and 2 expected paths): each went Succeeded in turn, 03:44 to 04:02 UTC, about 6 to 30 minutes apiece |
-| CSR approver | `tools/approve-node-csrs.sh`, in main. Tried against a fake `oc` with good and hostile CSRs (another node's name, wrong requestor, wrong organization, extra SAN, wrong signer): it approves only the two good ones. Plan mode run on compliant-dev-infra and compliant-dev-workload0 (nothing pending). **Not tried on a real node joining** |
-| Boot override and power-off | `tools/bmc-node.sh`, in main. Tested against a fake Redfish (wrong host refused, set, clear, power off, bad password, password not on argv). `status` run against one real XCC (identity checked by serial); **set, clear and power-off never run on a real BMC** |
-| Worker retirement | `tools/retire-workers.sh`, in main. `plan` run on compliant-dev-infra: correctly blocked, since 2 workers would stay for 3 etcd members. Refusal paths tried; **`--apply` steps never run**, they need a node to retire |
+| CSR approver | `tools/approve-node-csrs.sh`, in main. Tried against a fake `oc` with good and hostile CSRs (another node's name, wrong requestor, wrong organization, extra SAN, wrong signer): it approves only the two good ones. Plan mode run on compliant-dev-infra and compliant-dev-workload0 (nothing pending). **Run for real 2026-12-18**: approved U19-N02's client and serving CSRs, and later the serving CSRs of two workers whose address had changed. It left everything else alone |
+| Boot override and power-off | `tools/bmc-node.sh`, in main. Tested against a fake Redfish (wrong host refused, set, clear, power off, bad password, password not on argv). Also `boot-iso`, `eject-media`, `boot-clear` and `forceoff`. **Run on real XCCs** (U19-N02 and N04, 2026-12-17/18): mount an ISO and restart, eject, one-time Hard Disk boot, graceful power-off, force-off. Identity is checked by serial every time |
+| Worker retirement | `tools/retire-workers.sh`, in main. `plan` run on compliant-dev-infra: correctly blocked, since 2 workers would stay for 3 etcd members. Refusal paths tried. **`--apply` run 2026-12-18**, retiring U19-N02 (cordon, move-etcd, drain, power-off, delete-node); the drain step refused on a cordoned node until the pool check was fixed (compares updated and total machines). Etcd had nothing to move, so **a real member move is still untried** |
 | Node lists (section 3) | Not the single inventory file. `tools/check-node-lists.py` checks that vars.yml, portworx.yaml and 00hosts.yaml name the same nodes, and that WWNs are quoted. Passes on compliant-dev-infra and se-prod-hub |
 | etcd-backup `Retain` hook | **Kept manual, on purpose** (section 4): a standing PersistentVolume-patching privilege, and Secrets Manager write access, for one command per hub |
 | ACS PreSync hook | **Kept manual, on purpose** (section 4): a hook would need to patch ClusterRoles, and the workaround is temporary (MOC-issues #937) |
-| Wipe script with record, ACS registration secret (#830) | Not built. Wipe waits on where the record is kept; #830 can only be tested on the rebuild |
+| Wipe script with record | oac-infra [#68](https://github.com/CCI-MOC/oac-infra/pull/68), merged 2026-12-17: NIST 800-88 Clear (zero-fill, read back, one `RECORD` line per disk). Run on U19-N04 and U19-N02. **Where the record is kept is still undecided**; it is copied off the console by hand |
+| Re-render `98-worker-lvms-disk` | **Not built, and needed**: merging `vars.yml` does not update the live MachineConfig, so a new worker's LVM disk stays blank until someone renders the template and applies it (found 2026-12-18; rolls the worker pool). Rendered by hand with Python; a script that renders, diffs and applies would remove it |
+| ACS registration secret (#830) | Not built; can only be tested on the rebuild |
 
 Needed for the rebuild and not automation: the FIPS build host takes the shared
 `builder` account for test builds (`NO_STORE=1 NO_UPLOAD=1`), your own login for
