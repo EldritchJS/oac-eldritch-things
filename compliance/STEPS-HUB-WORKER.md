@@ -162,8 +162,8 @@ node cannot get its address until then.
 
 ### Step 5. Name the node in the oac-infra lists
 
-**Where:** repo `CCI-MOC/oac-infra`, one PR, two files. The merged example is
-PR #69.
+**Where:** repo `CCI-MOC/oac-infra`, one PR, three files. The merged example is
+PR #69, which predates 5c: it changed only 5a and 5b.
 
 **Do 5a:** in `hub-images/group_vars/<hub>/vars.yml`, add an entry at the end
 of `workers:`, matching its neighbours' indentation:
@@ -189,6 +189,22 @@ and fill its VLAN and purpose columns:
 ```
 | <NODE> | <model> | <bmc address> | NIC1: <vlan>, NIC2: <vlan> | <purpose> |
 ```
+
+**Do 5c:** in `infra/inventory/00hosts.yaml`, add the node to the hub's compute
+group (for compliant-dev-infra, `compliant_dev_infra_compute`), under `hosts:`,
+with the next number in that group's sequence:
+
+```yaml
+                <hub>-compute-<next number>:
+                  node_name: <NODE, upper case>
+                  bmc_addr: <bmc address>
+```
+
+Every cluster's running nodes are already listed in this file, and the group's
+`boot_image_url` is already the same ISO the running workers have, so this adds
+no new risk. The file's own precedent is adding nodes before they boot (se-prod
+workload0's two nodes, 2026-12-15). `mac_addr` is optional; `update-agents.yaml`
+needs it for hosted-cluster workers, not for a hub worker.
 
 **Done when:** the PR is open and its checks pass. Reviewers for oac-infra:
 tzumainn, naved001, larsks, DanNiESh, computate, schwesig, memalhot. Do not
@@ -226,12 +242,8 @@ Now check the three lists agree (the third is the hardware document, edited in
 $OAT/oac-eldritch-things/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
 ```
 
-**Done when:** it reports no disagreement. **Known gap:** it also compares
-`oac-infra` `infra/inventory/00hosts.yaml` (a `node_name` and `bmc_addr` per
-BMC host), so a new worker fails with "no BMC host with node_name" until it has
-an entry there. That file also drives the hub's boot playbook, so whether a
-worker belongs in it is not settled. Until it is, treat that one line as
-expected, and make sure it is the only line that fails. Then get both PRs
+**Done when:** it reports no disagreement (it compares `vars.yml`, `00hosts.yaml`,
+`portworx.yaml` and the hardware table). Then get both PRs
 approved and merged. Step 7 is the first that changes the cluster.
 
 ### Step 7. Render the LVM-disk MachineConfig, and apply it
@@ -450,8 +462,7 @@ KUBECONFIG=$HUB $R delete-node <old node> --apply
 One PR each, so each repo's reviewers see only their part:
 
 - oac-infra: remove its entry from `vars.yml` and update its row in
-  `docs/hardware-and-network-configuration.md`, and from `00hosts.yaml` if
-  step 6's known gap ended with it being added there.
+  `docs/hardware-and-network-configuration.md`, and `infra/inventory/00hosts.yaml`.
 - oac-apps: remove it from `portworx.yaml`. Until this merges the cluster
   carries a storage bridge description for hardware it no longer has.
 - ansible-switches: return the two ports to what they were (the merged
