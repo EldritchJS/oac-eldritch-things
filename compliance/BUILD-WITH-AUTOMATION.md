@@ -10,6 +10,9 @@ short path through it. Section numbers like 4.3 are the runbook's.
 What is built, and what has been run for real, is in
 [RUNBOOK-AUTOMATION.md](RUNBOOK-AUTOMATION.md) section 6.
 
+The same builds as a list to work down, with the commands, are in
+[BUILD-CHECKLIST.md](BUILD-CHECKLIST.md).
+
 ## Assumes
 
 Everything named here is merged (as of 2026-12-18). Not automated, and not
