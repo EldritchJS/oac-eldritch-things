@@ -1,10 +1,10 @@
 # What in the runbook could be automatic
 
 *Written 2026-12-15 from a read of [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md),
-after a suggestion to automate what is manual, and **audited the same
-day against oac-apps main (e5e39de) and oac-infra main**. The first version
-was written from the runbook alone and was wrong about four items. Nothing
-here has been run by me; "exists" means the file is in the repo.*
+after a suggestion to automate what is manual, and audited against oac-apps
+and oac-infra `main`. Updated 2026-12-18 as items were built. "Exists" means
+the file is in the repo; where a tool was run on real hardware, the evidence
+column says so.*
 
 The build procedure that uses these tools is [BUILD-WITH-AUTOMATION.md](BUILD-WITH-AUTOMATION.md).
 
