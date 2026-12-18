@@ -81,9 +81,9 @@ each.
 |---|---|---|---|
 | 2a | Cluster and storage VLANs on each node's ports, storage untagged, **no default route in the storage VLAN's DHCP**: see step 3 | `ansible-switches` | merged, and the playbook has been run |
 | 2b | The nodes in the infra inventory, and the hardware record: see step 3 | `oac-infra` | merged |
-| 2c | A Keycloak client for the cluster: the redirect URI is the HostedCluster's `oauthCallbackURLTemplate` with `mocsso` | `moc-keycloak` | merged, and the client's secret is in Secrets Manager (`cluster/<hub>/keycloak-oidc` or the cluster's own, as a sibling does) |
+| 2c | A Keycloak client for the cluster: the redirect URI is the HostedCluster's `oauthCallbackURLTemplate` with `mocsso` | `moc-keycloak` | merged, and the client's secret is in Secrets Manager at `cluster/<hub>/hostedcluster/<cluster>/keycloak-oidc`, property `client_secret` (not `cluster/<hub>/keycloak-oidc`, which is the hub's own client) |
 | 2d | A FlashBlade realm, if the cluster gets storage | `everpure-moc` | merged, and its secret exists |
-| 2e | Anything the cluster needs from `moc-aws` that a sibling has (roles for external-secrets and cert-manager, with the cluster's issuer) | `moc-aws` | open, **not merged** until step 13 |
+| 2e | Anything the cluster needs from `moc-aws` that a sibling has (roles for external-secrets and cert-manager, with the cluster's issuer) | `moc-aws` | open, **not merged** until step 12, after the OIDC keys are uploaded |
 
 **Done when:** each PR is open. You can carry on with steps 3 to 7 while they
 are in review. The Keycloak redirect URI depends on a value the HostedCluster
@@ -181,7 +181,7 @@ registers, then do a one-time boot from CD over Redfish (runbook 6.2).
 KUBECONFIG=$HUB oc -n hardware-inventory get agents
 ```
 
-lists one new Agent per node, `disconnected-unbound` or similar, and their
+lists one new Agent per node, `known-unbound` or `insufficient-unbound`, and their
 hostnames are each discovery NIC's MAC with dashes.
 
 ### Step 6. Approve and label the Agents
@@ -242,8 +242,10 @@ write the values yet if one is missing.
 ### Step 8. Write the cluster's values
 
 **Where:** repo `CCI-MOC/oac-apps`, one PR, kept open and **not merged** until
-step 9. Copy a sibling (`se-prod-workload0` for a general SD530 pool,
-`compliant-dev-workload0` for a hypervisor or GPU pool) and change what the
+step 9. Copy a sibling. **Every sibling is a virtualization cluster**
+(`se-prod-workload0`, `se-staging-workload0`, `compliant-dev-workload0`: metallb,
+virtualization, hypervisor, portworx labels), and nobody has built a general-worker-only
+cluster, so remove what you do not want rather than add what is missing and change what the
 cluster's name, networks and pools change. The commit message rules are in
 [STEPS-HUB-WORKER.md](STEPS-HUB-WORKER.md) step 6.
 
@@ -328,16 +330,32 @@ Rules that cost time before:
 For `se-prod-workload0` these are `cert-manager`, `cluster-certificates`,
 `external-secrets`, `metallb`, `nfs-tls`, `object-storage-proxy`,
 `portworx`, `platform-hardening`, `compliance-operator`,
-`namespace-guardrails-app`, `rhacs` and `user-projects`, and more for a
-virtualisation cluster (`openshift-virtualization`, `hypervisor-cluster`,
+`namespace-guardrails-app`, `rhacs` and `user-projects`; that cluster is a
+virtualisation cluster, so it also has (`openshift-virtualization`, `hypervisor-cluster`,
 `connectivity-link`, `cluster-observability-operator`). Copy the ones the
 sibling has for the same kind of cluster and change names, addresses, roles
 and zones. **Storage on a hosted cluster is TLS-only from the first volume**,
 as on the hub: `portworx.yaml` and `nfs-tls.yaml` go in together.
 
-**Done when:** the PR is open and its checks pass, and the compliance values in
-step 13 are written as part of it or a follow-up. Not checked: which of these
-files a first cluster can leave out.
+Files that carry cluster-specific data and must be changed: `external-secrets`
+(`roleArn` `eso-<cluster>`), `cert-manager` (`roleArn` `cert-manager-<cluster>`),
+`cluster-certificates` (`clusterDomain`), `metallb` (`addressPools`), `rhacs`
+(`securedCluster.clusterName`) and `platform-hardening` (banner text). Which
+hub-side components a cluster gets is set by its `clusterLabels`
+(`massopen.cloud/feature-*`: gpu, github-oauth, portworx, virtualization,
+rossoctl, hypervisor, metallb, connectivity-link), which patch-operator puts on
+the ManagedCluster: check with `oc get managedcluster <cluster> --show-labels`.
+The API and ingress addresses come from the hub's network record
+(`docs/network-inventory-and-configuration.md` in oac-apps) and must be free and
+inside the hub's cluster network. `<zone>` in the DNS records is the hub's
+`baseDomain`; the real `compliant-dev-workload0` has no `dns.records`, only
+`dns.enabled` and `dns.autoGenerate`, so the two records may not be needed
+(not checked).
+
+**Done when:** the PR is open and its checks pass. The `rhacs` file is the same
+one step 13 item 2 mentions: write it here. Not checked: which of these
+files a first cluster can leave out (all are optional to Argo, which ignores a
+missing one).
 
 ### Step 9. Merge the cluster entry
 
@@ -372,7 +390,6 @@ KUBECONFIG=$W0 oc get nodes
 **Done when:** every node is `Ready`. If you were waiting on the Keycloak
 redirect (step 2c), read the real value now:
 `KUBECONFIG=$HUB oc -n clusters get hostedcluster <cluster> -o jsonpath='{.status.oauthCallbackURLTemplate}'`.
-Not checked: the exact field name.
 
 ### Step 11. Check each new worker
 
@@ -446,18 +463,29 @@ oauth-openshift is up. The OAuth route is internal: log in over the VPN.
 **Where:** repo `CCI-MOC/oac-apps`, a PR.
 
 **Do:** the cluster is in the hub's `all-managed-clusters` placement and the hub
-has the marker, so the compliance components deploy to it as soon as it joins.
-What is left is per cluster:
+has the marker (`hosted-clusters/<hub>/compliance.yaml`), so the
+`compliance-clusters` ApplicationSet deploys compliance-operator, file-integrity,
+platform-hardening, rhacs, audit-logging and namespace-guardrails-app to it as
+soon as it joins; `nfs-tls` comes with the portworx label. Hub-wide values for
+those are in `values/<hub>/hosted-clusters/<component>.yaml`. What is left is
+per cluster:
 
 1. **Its values**, if it needs any beyond the hub-wide ones:
    `values/<hub>/<cluster>/<component>.yaml`. A new operator namespace brings
    `resource-requests-quota` and the limits rules with it until its guardrails
    are added to `namespace-guardrails-app.yaml`.
 2. **`securedCluster.clusterName: <cluster>`** in the cluster's `rhacs.yaml`.
-3. **Audit forwarding on the hub:** add the cluster to the hub's
-   `audit-logging.yaml` `auditWriters.clusters`, and to the hub's
-   `etcd-backup.yaml` `hostedClusters`, which gives it a nightly snapshot
-   CronJob on the hub.
+3. **The hub's own lists**, in `values/<hub>/local-cluster/`. Add the cluster to:
+   - `audit-logging.yaml`: `auditWriters.clusters`, and `logAlerts.ruleNamespaces`
+     (`clusters-<cluster>`);
+   - `etcd-backup.yaml`: `hostedClusters`, which gives it a nightly snapshot
+     CronJob on the hub;
+   - `namespace-guardrails-app.yaml`: two entries, `<cluster>` and
+     `klusterlet-<cluster>`, each with a quota;
+   - `platform-hardening.yaml`: `routeAnnotations.rateLimit.clusters` and
+     `ipAllowlists.vpn.clusters`;
+   - and, if it gets FlashBlade object storage, `kustomize/pure-cosi/overlays/<cluster>/`.
+   Copy how the hub lists a sibling in each.
 
 **Done when:** the PR is merged and
 `KUBECONFIG=$W0 oc -n openshift-logging get clusterlogforwarder` is `Ready`. If
@@ -482,8 +510,11 @@ tested**: a cluster registration secret is refused for a cluster Central already
 knows (MOC-issues #830). Decide before registering whether to try that route
 instead; once the cluster is registered the choice is gone.
 
-**Done when:** the script prints `SecuredCluster is Available.` If it says the
-SecuredCluster is tainted again, run it again: it is safe to repeat.
+**Done when:** the script prints `SecuredCluster is Available.` It stops with an error
+if the rhacs operator is not installed yet: wait for its CSV on the cluster
+(`KUBECONFIG=$W0 oc -n rhacs-operator get csv`) after step 13, then run it again.
+If it says the
+SecuredCluster is tainted, run it again too: it is safe to repeat.
 `setup-acs.sh` has not been run on a real cluster.
 
 ### Step 15. Scan, verify, keep the baseline, delete the kubeconfig
@@ -520,7 +551,8 @@ HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 ./verify.sh --save-baseline
 rm -P $W0
 ```
 
-and commit the `baseline-<cluster>.txt` it writes in this directory.
+and commit the `baseline-<cluster>.txt` it writes in `compliance/tests/`, next to `verify.sh`. The file holds per-scan fail
+counts, not rule names.
 
 ## What you have now
 
