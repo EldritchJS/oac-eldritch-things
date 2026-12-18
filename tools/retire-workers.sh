@@ -78,7 +78,7 @@ for n in "${NODES[@]}"; do
   [ -n "$pvs" ] && note "$n has local PVs (they stay on its disk, and are unreachable while it is away): $pvs"
   pods=$(oc get pods -A --field-selector spec.nodeName="$n" -o json | jq -r '[.items[]|select((.metadata.ownerReferences//[])|map(.kind)|index("DaemonSet")|not)]|length')
   note "$n runs $pods pod(s) that a drain would evict"
-  oc get pods -A --field-selector spec.nodeName="$n" --no-headers 2>/dev/null | grep -q 'loki-ingester' && note "$n has a Loki ingester: terminationGracePeriodSeconds 600, so a drain waits and MCO logs 'Drain failed' every minute (13.7 step 2)"
+  grep -q 'loki-ingester' <<<"$(oc get pods -A --field-selector spec.nodeName="$n" --no-headers 2>/dev/null)" && note "$n has a Loki ingester: terminationGracePeriodSeconds 600, so a drain waits and MCO logs 'Drain failed' every minute (13.7 step 2)"
 done
 # A pool is rolling a config when fewer machines are updated than exist. Not
 # when Updating is True alone: a cordoned node is not ready, so the pool reports
@@ -103,10 +103,11 @@ case "$STEP" in
     for n in "${NODES[@]}"; do oc adm cordon "$n"; done ;;
 
   move-etcd)
+    members_file=$(mktemp); trap 'rm -f "$members_file"' EXIT
     for n in "${NODES[@]}"; do cordoned "$n" || { echo "refusing: $n is not cordoned. Cordon every outgoing node first." >&2; exit 1; }; done
     echo "$MEMBERS" | while IFS=$'\t' read -r ns pod host; do
       [ -n "$ns" ] && is_out "$host" && echo "$ns $pod $host"
-    done > /tmp/retire-members.$$
+    done > "$members_file"
     while read -r ns pod host; do
       echo "== $ns/$pod on $host"
       oc -n "$ns" delete pvc "data-$pod" --wait=false || exit 1
@@ -124,12 +125,12 @@ case "$STEP" in
         if [ "$members" = "$want" ] && [ "$idx" -le 2 ]; then echo "   now on $newhost; $members/$want members, raft index spread $idx"; done_=1; break; fi
       done
       [ $done_ -eq 1 ] || { echo "   NOT healthy after ${MEMBER_TIMEOUT}s; stopping before the next member" >&2; exit 1; }
-    done < /tmp/retire-members.$$
-    rc=$?; rm -f /tmp/retire-members.$$; exit $rc ;;
+    done < "$members_file"
+    exit $? ;;
 
   drain)
     for n in "${NODES[@]}"; do
-      echo "$MEMBERS" | awk -F'\t' -v n="$n" '$3==n' | grep -q . && { echo "refusing: $n still hosts an etcd member. Run move-etcd first." >&2; exit 1; }
+      [ -n "$(echo "$MEMBERS" | awk -F'\t' -v n="$n" '$3==n')" ] && { echo "refusing: $n still hosts an etcd member. Run move-etcd first." >&2; exit 1; }
       cordoned "$n" || oc adm cordon "$n"
       oc adm drain "$n" --ignore-daemonsets --delete-emptydir-data --timeout=3600s || exit 1
     done ;;

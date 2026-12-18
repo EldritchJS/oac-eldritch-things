@@ -19,7 +19,7 @@
 # of that line is used). User is root unless BMC_USER is set.
 set -uo pipefail
 
-BMC=""; NODE=""; SERIAL=""; PF=""; PL=1; ACTION=""; URL=""; URL=""
+BMC=""; NODE=""; SERIAL=""; PF=""; PL=1; ACTION=""; URL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --bmc) shift; BMC="$1" ;;
@@ -65,7 +65,7 @@ echo "BMC $BMC: HostName='$host' Serial='$serial' PowerState=$power Health=$(ech
 want=$(echo "$NODE" | tr 'A-Z' 'a-z'); have=$(echo "$host" | tr 'A-Z' 'a-z')
 okid=0
 [ -n "$NODE" ] && { [ "$have" = "$want" ] || [ "${have%%.*}" = "$want" ]; } && okid=1
-[ -n "$SERIAL" ] && { [ "$serial" = "$SERIAL" ] || echo "$host" | grep -qF "$SERIAL"; } && okid=1
+[ -n "$SERIAL" ] && { [ "$serial" = "$SERIAL" ] || grep -qF "$SERIAL" <<<"$host"; } && okid=1
 if [ $okid -eq 0 ]; then
   echo "refusing: this BMC is HostName '$host', Serial '$serial'; that is not ${NODE:+node '$NODE'}${NODE:+${SERIAL:+ or }}${SERIAL:+serial '$SERIAL'}. Check the BMC address." >&2; exit 1
 fi
@@ -113,7 +113,7 @@ case "$ACTION" in
     [ "$power" = On ] || { echo "already $power, nothing to do"; exit 0; }
     o=$(rf POST "$SYS_PATH/Actions/ComputerSystem.Reset" '{"ResetType":"ForceOff"}')
     case "${o##*$'\n'}" in 200|202|204) ;; *) echo "reset -> HTTP ${o##*$'\n'}" >&2; exit 1;; esac
-    for i in $(seq 1 12); do
+    for _ in $(seq 1 12); do
       sleep 5; p=$(get "$SYS_PATH" | jq -r .PowerState); [ "$p" = Off ] && { echo "PowerState: Off"; exit 0; }
     done
     echo "still $p after 60s" >&2; exit 1 ;;
@@ -121,7 +121,7 @@ case "$ACTION" in
     [ "$power" = On ] || { echo "already $power, nothing to do"; exit 0; }
     o=$(rf POST "$SYS_PATH/Actions/ComputerSystem.Reset" '{"ResetType":"GracefulShutdown"}')
     case "${o##*$'\n'}" in 200|202|204) ;; *) echo "reset -> HTTP ${o##*$'\n'}" >&2; exit 1;; esac
-    for i in $(seq 1 30); do
+    for _ in $(seq 1 30); do
       sleep 5; p=$(get "$SYS_PATH" | jq -r .PowerState); [ "$p" = Off ] && { echo "PowerState: Off"; exit 0; }
     done
     echo "still $p after 150s; not forcing it" >&2; exit 1 ;;

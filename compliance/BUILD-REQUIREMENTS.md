@@ -54,7 +54,7 @@ Everything the checklist calls with `$OAT/oac-eldritch-things/`:
 | What | Files | Calls out to | Note |
 |---|---|---|---|
 | Node and BMC tools | `tools/bmc-node.sh`, `approve-node-csrs.sh`, `retire-workers.sh`, `aide-reinit.sh` | `oc`, `jq`, `curl` | Self-contained. No other file needed |
-| List check | `tools/check-node-lists.py` | reads oac-infra and oac-apps | Defaults point at `~/oat/oac-apps` and `~/oat/oac-infra`; the build docs pass the paths explicitly |
+| List check | `tools/check-node-lists.py` | reads oac-infra and oac-apps | Defaults point at nothing: `--infra` and `--apps` are required arguments, and only its docstring example names `~/oat/...`; the build docs pass the paths explicitly |
 | oac-apps pre-push check | `tools/oac-apps-precheck.sh` | oac-apps | Jason's own dev tool. No build needs it, and others need not use it, so it stays here |
 | Acceptance checks | `compliance/tests/verify.sh`, `hub-preflight.sh` | `compliance/lib/` (`tls-probe.py`, `gpu-claims.py`), `compliance/manifests/`, `compliance/NFS-TLS.md`, `compliance/vms/` | **Not self-contained.** `verify.sh` reads siblings by relative path, so `tests/` cannot move alone |
 | Accepted-exception lists | `compliance/tests/*-accepted.txt`, `baseline-*.txt` | read by `verify.sh` | Evidence, not code. These are what "known and accepted" means |

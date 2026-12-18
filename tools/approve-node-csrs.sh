@@ -21,6 +21,18 @@
 #     on the node's own InternalIP (once the node object exists).
 # Never approves for a name you did not pass, so a stray or hostile CSR cannot
 # ride along.
+#
+# Why this is not `oc get csr -o name | xargs oc adm certificate approve`: that
+# approves every pending CSR, whoever sent it, and an approved CSR is a signed
+# kubelet certificate: the cluster then treats that holder as a node, with a
+# node's access to pods, secrets mounted on it and the kubelet API. This script
+# is where the cluster decides which devices may join it, so it is a compliance
+# control and not only a convenience: NIST SP 800-171 3.5.1 and 3.5.2 (identify
+# and authenticate devices before access) and 3.1.1 (limit system access to
+# authorized devices). It approves a certificate only for a node an operator
+# named, and the decision is read from the signed request itself. Do not
+# replace it with the one-liner. tools/test-approve-node-csrs.sh checks that
+# it still refuses what it should.
 set -uo pipefail
 
 APPLY=0; WAIT=0; TIMEOUT=1800; NODES=()
@@ -29,7 +41,7 @@ while [ $# -gt 0 ]; do
     --apply) APPLY=1 ;;
     --wait) WAIT=1 ;;
     --timeout) shift; TIMEOUT="$1" ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
     *) NODES+=("$(echo "$1" | tr 'A-Z' 'a-z')") ;;
   esac
@@ -95,7 +107,7 @@ if [ $WAIT -eq 0 ]; then pass; exit 0; fi
 end=$((SECONDS+TIMEOUT))
 while [ $SECONDS -lt $end ]; do
   pass
-  pending=0; ready=1
+  ready=1
   for n in "${NODES[@]}"; do
     st=$(oc get node "$n" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)
     [ "$st" = True ] || ready=0

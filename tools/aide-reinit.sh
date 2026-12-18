@@ -50,7 +50,7 @@ phase=$(oc get fileintegrity "$FI" -n "$NS" -o jsonpath='{.status.phase}' 2>/dev
 # Refuse while any pool is rolling or degraded. A hosted cluster has no
 # MachineConfigPools (its NodePool rolls from the hub), so there is nothing to
 # check from inside it: look at the NodePool on the hub first.
-if oc api-resources --api-group=machineconfiguration.openshift.io -o name 2>/dev/null | grep -q '^machineconfigpools'; then
+if grep -q '^machineconfigpools' <<<"$(oc api-resources --api-group=machineconfiguration.openshift.io -o name 2>/dev/null)"; then
   bad=$(oc get mcp -o json | jq -r '.items[] | select(
           ([.status.conditions[] | select(.type=="Updated").status][0] != "True") or
           ([.status.conditions[] | select(.type=="Updating").status][0] == "True") or
