@@ -12,17 +12,24 @@ read the runbook's section 9.
 
 ## Set up once
 
-- [ ] Variables (use your own paths and profiles):
+- [ ] Variables (use your own paths and profiles). `OAT` is the directory
+  that holds your checkouts of oac-apps, oac-infra and this repo, side by side
+  (`$OAT/oac-apps`, `$OAT/oac-infra`, `$OAT/oac-eldritch-things`). Anywhere will do:
 
 ```
+export OAT=~/oat                          # or /tmp/build, or wherever the three repos are
 export HUB=~/kubeadmin-<hub>              # the hub's kubeconfig, kept out of every repo
 export SM=<secrets manager aws profile>   # AWS_PROFILE for Secrets Manager
 export CO=<cluster operator aws profile>
-bmc() { ~/oat/oac-eldritch-things/tools/bmc-node.sh --bmc "$BMC" --serial "$SERIAL" \
+bmc() { $OAT/oac-eldritch-things/tools/bmc-node.sh --bmc "$BMC" --serial "$SERIAL" \
           --pass-file ~/bmcpw.txt --pass-line "$LINE" "$@"; }   # set BMC, SERIAL, LINE per node
 ```
 
-- [ ] Checkouts of oac-apps, oac-infra and this repo under `~/oat/`.
+- [ ] Check the checkouts are there:
+
+```
+for r in oac-apps oac-infra oac-eldritch-things; do [ -d "$OAT/$r/.git" ] && echo "ok   $r" || echo "MISSING $OAT/$r"; done
+```
 
 ---
 
@@ -35,7 +42,7 @@ bmc() { ~/oat/oac-eldritch-things/tools/bmc-node.sh --bmc "$BMC" --serial "$SERI
 - [ ] **A3. The node lists agree.**
 
 ```
-~/oat/oac-eldritch-things/tools/check-node-lists.py <hub> --infra ~/oat/oac-infra --apps ~/oat/oac-apps
+$OAT/oac-eldritch-things/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
 ```
 Expect: no disagreement, exit 0.
 
@@ -78,7 +85,7 @@ Expect: `Install complete!` in about an hour.
 - [ ] **A9. First checks** (FIPS, and LUKS bound to Tang on every disk):
 
 ```
-cd ~/oat/oac-apps && KUBECONFIG=$HUB bootstrap/verify-compliance-hub.sh
+cd $OAT/oac-apps && KUBECONFIG=$HUB bootstrap/verify-compliance-hub.sh
 ```
 Expect: exit 0. Any failure: reinstall.
 
@@ -95,14 +102,14 @@ Answer yes when it asks to set the issuer. Expect: `kube-apiserver` Available, n
 - [ ] **A11. The hub's values**, one oac-apps PR: `values/<hub>/local-cluster/*.yaml` and `hosted-clusters/<hub>/compliance.yaml`, the marker. **By hand**, 4.6 and 4.10; copy compliant-dev-infra's. Before pushing:
 
 ```
-~/oat/oac-eldritch-things/tools/oac-apps-precheck.sh
+$OAT/oac-eldritch-things/tools/oac-apps-precheck.sh
 ```
 Expect: all that ran passed.
 
 - [ ] **A12. Bootstrap Argo:**
 
 ```
-cd ~/oat/oac-apps
+cd $OAT/oac-apps
 KUBECONFIG=$HUB bootstrap/setup-gitops.sh
 helm template bootstrap ./bootstrap --set hubName=<hub> | KUBECONFIG=$HUB oc apply -f -
 KUBECONFIG=$HUB oc -n openshift-gitops get applications.argoproj.io
@@ -112,7 +119,7 @@ Expect: all Synced and Healthy after about 30 minutes. `hub-portworx` stays Degr
 - [ ] **A13. Storage is TLS only, before any volume:**
 
 ```
-cd ~/oat/oac-eldritch-things/compliance
+cd $OAT/oac-eldritch-things/compliance
 KUBECONFIG=$HUB AWS_PROFILE=$SM tests/hub-preflight.sh <hub>
 KUBECONFIG=$HUB oc get sc
 KUBECONFIG=$HUB oc -n nfs-tls get pods
@@ -137,15 +144,15 @@ oc wait mcp/master --for=condition=Updated --timeout=180m
 - [ ] **A15. Re-initialise AIDE**, one node at a time, after you have looked at what changed:
 
 ```
-KUBECONFIG=$HUB ~/oat/oac-eldritch-things/tools/aide-reinit.sh          # plan
-KUBECONFIG=$HUB ~/oat/oac-eldritch-things/tools/aide-reinit.sh --apply
+KUBECONFIG=$HUB $OAT/oac-eldritch-things/tools/aide-reinit.sh          # plan
+KUBECONFIG=$HUB $OAT/oac-eldritch-things/tools/aide-reinit.sh --apply
 ```
 Expect: `Succeeded` on every node in `fileintegritynodestatuses`.
 
 - [ ] **A16. ACS: init bundle and the taint workaround** (4.11, 4.11a), once Central is up and the `rhacs` operator is installed:
 
 ```
-cd ~/oat/oac-apps
+cd $OAT/oac-apps
 HUB_KUBECONFIG=$HUB KUBECONFIG=$HUB CLUSTER_NAME=<hub> bootstrap/setup-acs.sh
 ```
 Expect: `SecuredCluster is Available`. If it says the SecuredCluster was tainted again, run it again.
@@ -159,7 +166,7 @@ export KUBECONFIG=$HUB
 for s in $(oc -n openshift-compliance get compliancescans -o name); do
   oc -n openshift-compliance annotate $s compliance.openshift.io/rescan= --overwrite; done
 oc -n openshift-compliance get compliancescans        # all DONE, about 15 minutes
-cd ~/oat/oac-eldritch-things/compliance/tests && ./verify.sh
+cd $OAT/oac-eldritch-things/compliance/tests && ./verify.sh
 ```
 Expect: every FAIL fixed or in the known list (4.14). Save the first results as `tests/baseline-<hub>.txt`.
 
@@ -196,13 +203,13 @@ KUBECONFIG=$HUB oc -n clusters extract secret/<cluster>-admin-kubeconfig --keys=
 - [ ] **B10. ACS:**
 
 ```
-cd ~/oat/oac-apps
+cd $OAT/oac-apps
 HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 CLUSTER_NAME=<cluster> bootstrap/setup-acs.sh
 ```
 - [ ] **B11. Scan and verify:**
 
 ```
-HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 ~/oat/oac-eldritch-things/compliance/tests/verify.sh
+HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 $OAT/oac-eldritch-things/compliance/tests/verify.sh
 ```
 Expect: two known rules, `cluster-wide-proxy-set` and `configure-network-policies-namespaces` (6.6). Then `rm -P $W0`.
 
@@ -215,15 +222,15 @@ Add the new node before retiring any old one.
 - [ ] **C1. Name it in the three lists and merge** (13.1): `vars.yml` (oac-infra), `portworx.yaml` `nodes:` (oac-apps), the hardware table. Merge **before** it boots. Then:
 
 ```
-~/oat/oac-eldritch-things/tools/check-node-lists.py <hub> --infra ~/oat/oac-infra --apps ~/oat/oac-apps
+$OAT/oac-eldritch-things/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
 ```
 - [ ] **C2. Switch ports** for the node's VLANs, an ansible-switches PR that a person runs. **By hand.**
 - [ ] **C3. Wipe it** as A4. Read the disks back if the `RECORD` lines are lost (13.2).
 - [ ] **C4. Render and apply the LVM disk MachineConfig.** This reboots every worker, one at a time:
 
 ```
-KUBECONFIG=$HUB ~/oat/oac-infra/hub-images/render-lvms-disk-mc.py <hub>            # the diff
-KUBECONFIG=$HUB ~/oat/oac-infra/hub-images/render-lvms-disk-mc.py <hub> --apply
+KUBECONFIG=$HUB $OAT/oac-infra/hub-images/render-lvms-disk-mc.py <hub>            # the diff
+KUBECONFIG=$HUB $OAT/oac-infra/hub-images/render-lvms-disk-mc.py <hub> --apply
 ```
 Expect: the diff is only the node lines you changed. Skip it and the node joins with a blank LVM disk. A worker whose DHCP lease changed fails CRI-O once on its reboot: restart it (13.6).
 
@@ -257,7 +264,7 @@ ssh core@<ip> sudo systemctl reboot
 - [ ] **C9. Approve its CSRs:**
 
 ```
-KUBECONFIG=$HUB ~/oat/oac-eldritch-things/tools/approve-node-csrs.sh --apply --wait <node>
+KUBECONFIG=$HUB $OAT/oac-eldritch-things/tools/approve-node-csrs.sh --apply --wait <node>
 ```
 Expect: `all named nodes Ready`. Run it again for any worker whose address changed.
 
@@ -266,7 +273,7 @@ Expect: `all named nodes Ready`. Run it again for any worker whose address chang
 - [ ] **C11. Retire the old node**, only after C10 passes on the new one. Name every outgoing node on every step:
 
 ```
-R=~/oat/oac-eldritch-things/tools/retire-workers.sh
+R=$OAT/oac-eldritch-things/tools/retire-workers.sh
 KUBECONFIG=$HUB $R plan <node>
 KUBECONFIG=$HUB $R cordon <node> --apply
 KUBECONFIG=$HUB $R move-etcd <node> --apply

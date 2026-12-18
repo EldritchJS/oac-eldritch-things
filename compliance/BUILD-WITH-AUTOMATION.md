@@ -11,7 +11,9 @@ What is built, and what has been run for real, is in
 [RUNBOOK-AUTOMATION.md](RUNBOOK-AUTOMATION.md) section 6.
 
 The same builds as a list to work down, with the commands, are in
-[BUILD-CHECKLIST.md](BUILD-CHECKLIST.md).
+[BUILD-CHECKLIST.md](BUILD-CHECKLIST.md). Paths here and there start
+with `$OAT`, the directory holding your checkouts of oac-apps, oac-infra and
+this repo; the checklist's "Set up once" sets it.
 
 ## Assumes
 
@@ -32,7 +34,7 @@ image; in oac-apps `bootstrap/` and `scripts/`.
 |---|---|---|
 | A1 | Day-one requests (DNS, AWS roles, Keycloak, FlashBlade realm) and the AWS identity | **By hand**, in parallel. Runbook 2 and 3 |
 | A2 | Wipe every node that is being reused, with a record | **Automated.** Turn any hardware RAID off first (runbook 6.2, RAID section), then `bmc-node.sh --bmc <ip> --serial <serial> --url http://10.2.0.82/boot/<wipe iso> boot-iso` (the published wipe ISO, currently `wipe-clear2.iso`). The image zero-fills, reads back and prints a `RECORD` line per disk. Keep those lines |
-| A3 | Install vars and the three node lists | **By hand** (4.1, 4.2, 13.1). Then check them: `tools/check-node-lists.py <hub> --infra ~/oat/oac-infra --apps ~/oat/oac-apps` |
+| A3 | Install vars and the three node lists | **By hand** (4.1, 4.2, 13.1). Then check them: `tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps` |
 | A4 | Build the boot media | **Automated.** On the FIPS build host: `ssh -A <you>@10.2.0.99`, `aws sso login`, `./build.sh <hub>`. It also puts USBGuard in the install manifests and renders the worker LVM MachineConfig |
 | A5 | Boot the nodes and wait | **By hand:** point `00hosts.yaml` at the ISO and run the boot playbook (4.3). Then `openshift-install agent wait-for install-complete --dir output/<hub>/work` |
 | A6 | First checks: FIPS, LUKS and Tang on every disk | **Automated.** `bootstrap/verify-compliance-hub.sh` (replaces the hand commands in 4.3 and 4.4) |
