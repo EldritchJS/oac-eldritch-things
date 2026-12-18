@@ -37,11 +37,6 @@ generic checks the acceptance suite reuses.
 
 ## `verify.sh`
 
-*Last result (2026-10-26): 67 PASS / 0 FAIL / 2 WARN, the two below, on
-the GPU test cluster's first install. That cluster was reinstalled on
-2026-10-28 without the hardening these tests check, so most of them fail
-there now. Each cluster keeps its own baseline (see Baseline).*
-
 A regression net for a standalone cluster or hub, covering compliance posture, FIPS, RHACS, and
 **both GPU modalities**.
 
