@@ -23,10 +23,7 @@ convention settles (the se-dev rename is parked).
 | `scripts/kubectl-agents`, `scripts/agent-addresses.sh` | oac-apps | List Agents (approved, cluster, BMC, addresses). Read-only | Not mentioned; useful for 6.2's "read the list first" |
 
 Confirmed **not** to exist: a resume counterpart to `pause-app-sync.sh`
-(only `add ... deny`, 24h, every minute); any wipe-with-record script
-(oac-infra has none; the wipe records so far were made by hand);
-a CSR approver; a re-init helper for AIDE (the file-integrity chart README
-only shows the annotate command); per-node checks in `verify.sh` (no
+(only `add ... deny`, 24h, every minute); per-node checks in `verify.sh` (no
 default-route, `br-storage` or nameserver check); a hook for the ACS label
 workaround or for `Retain` on the etcd-backup PV (the chart README has the
 commands only); a generator for the day-one PRs.
@@ -78,9 +75,7 @@ discovery ISO. Anything that runs inside a cluster belongs in oac-apps.
 |---|---|---|---|
 | 6.2 approve and label | oac-infra | Use the existing `infra/update-agents.yaml`, and say so in the runbook | Matches on MAC, so it does not have the product-name hazard. First check it works for the workload0 workers (it was written for the ESI path) |
 | 4.1, 4.2, 13.1 | oac-infra (renders `vars.yml` and `00hosts.yaml`); oac-apps for `portworx.yaml` | **One node inventory file** that renders `vars.yml`, `portworx.yaml` `nodes:` and `00hosts.yaml` | Two of the three lists in 13.1 fail silently when a node is missing. The generator quotes WWNs. `oac-infra/discovery/discovery-report` already prints the serials and MACs |
-| 13.5 CSRs | oac-infra | Approve only a CSR whose requestor is `node-bootstrapper` and whose CN is a known hostname | Everything else is listed, not approved |
-| 6.2, 13.2 wipe | oac-infra | `wipe-node.sh <ip>`, writing its record to a records directory | Must refuse unless the host is running the live ISO. It could live in the discovery ISO (`discovery-init`) or as a playbook beside `power-control.yaml`. **Open: where the record is kept.** Today the records are files outside any repo, and 800-171 3.8.3 wants them kept. Purge versus Clear is a separate decision (MOC-issues #863) |
-| 4.10, 7, 8, 9.1, 13.8 AIDE | here (`tools/` or `compliance/`): needs `oc` and a person | A roll helper: health check, pause, wait, unpause, then re-init one node at a time | **Human-triggered, not automatic.** Re-initialising blindly teaches AIDE to accept whatever changed. The most repeated manual step in the runbook |
+| 6.2, 13.2 wipe | oac-infra | Keep the wipe record | The wipe ISO (`wipe/`, #68) prints one `RECORD` line per disk, which is copied off the console by hand. **Open: where the record is kept.** Today the records are files outside any repo, and 800-171 3.8.3 wants them kept. Purge versus Clear is a separate decision (MOC-issues #863) |
 | 6.3, 13.6 node checks | here, in `verify.sh` | Fold the five per-node checks into `verify.sh` | Default route, `br-storage` port and address, one nameserver, LUKS and Tang, FIPS. FIPS and LUKS+Tang overlap with the script's verify half; one of them should own it |
 | 11.1 | oac-apps, next to `pause-app-sync.sh` | `resume-app-sync.sh`, the counterpart of `pause-app-sync.sh` | The runbook already notes it is missing; a paused app reports healthy |
 | 13.4 | oac-infra | One-time Hard Disk boot override over Redfish, and stale EFI entry cleanup | Redfish call is in 6.2 already. oac-infra's `boot-image.yaml` uses `racadm` and OpenStack, not this |
