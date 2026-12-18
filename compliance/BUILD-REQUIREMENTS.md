@@ -16,8 +16,8 @@ Facts here were read from the repos on 2026-12-18. **Where it says
 - [ ] GitHub: push to CCI-MOC `oac-apps`, `oac-infra`, `ansible-switches`; review by the people the repos name. `oac-apps` runs commitlint, so every commit needs a body.
 - [ ] AWS SSO profiles: one that can read and write the hub's Secrets Manager entries (`SM` in the checklist), one for the cluster operator role (`CO`, used by `setup-oidc.sh`), and the profile `build.sh` uses on the build host.
 - [ ] The BMC password file (`BMCPW`): `label: password` per line, one line per BMC network. Never printed, never committed. Who holds it is a question for Part 4.
-- [ ] SSH to the FIPS build host (10.2.0.99) with agent forwarding. The boot server (10.2.0.82) is only reachable through it, and the BMCs pull ISOs from that server.
-- [ ] A network path to the BMCs (10.2.0.0/19, and 10.3.10.x for the R440s), to the nodes, and to the hub APIs. Hub kubeconfigs are stored in Secrets Manager as `cluster/<hub>/kubeadmin`.
+- [ ] SSH to the FIPS build host (`BUILD_HOST`) with agent forwarding. The boot server (`BOOT_URL`) is only reachable through it, and the BMCs pull ISOs from that server.
+- [ ] A network path to the BMCs (every BMC network, one line each in the password file), to the nodes, and to the hub APIs. Hub kubeconfigs are stored in Secrets Manager as `cluster/<hub>/kubeadmin`.
 - [ ] A Red Hat pull secret whose account has the ACM and ACS entitlements, not only OpenShift's (runbook 4.11).
 - [ ] Who to ask, in parallel, for the requests no tool makes (DNS and AWS roles in moc-aws, Keycloak clients in moc-keycloak, a FlashBlade realm in everpure-moc, switch ports in ansible-switches). The runbook's section 2 has the list.
 
@@ -75,7 +75,7 @@ with CCI-MOC as `upstream`; the merged PRs are on CCI-MOC.
 - [ ] `check-node-lists.py` defaults and `oac-apps-precheck.sh`'s header name `~/oat/...`.
 - [ ] `verify.sh` has a comment pointing at `~/kubeadmin-<name>`, and reads `../lib`, `../manifests` by relative path.
 - [ ] The runbook and plans name people and personal repos in places (reviewers, the fork). Needs a pass before it goes in a shared repo.
-- [ ] Some hostnames and addresses (10.2.0.82, 10.2.0.99, BMC ranges) are in the docs. They are MOC-internal, so check whether the target repo is meant to carry them. `oac-apps` `docs/` already has `firewall-rules.md` and `hardware-inventory-and-configuration.md`, so there is precedent.
+- [ ] The three build documents no longer hold addresses: the build host, the boot server and the BMC networks are variables or placeholders. The runbook and plans still name some, and they are MOC-internal, so check whether the target repo is meant to carry them. `oac-apps` `docs/` already has `firewall-rules.md` and `hardware-inventory-and-configuration.md`, so there is precedent.
 - [ ] A search of the build documents, the runbook, `tools/`, `verify.sh` and `hub-preflight.sh` for password, token, key and AWS-key patterns found nothing on 2026-12-18. It is a pattern search, not a review, so have someone read them before they go in a shared repo.
 
 ## 4. To decide

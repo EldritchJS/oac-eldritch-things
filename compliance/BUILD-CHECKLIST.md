@@ -18,6 +18,8 @@ read the runbook's section 9.
 
 ```
 export OAT=<base directory>               # eg /tmp/build, or wherever the three repos are
+export BUILD_HOST=<fips build host>       # address of the FIPS build host; ISOs are built there
+export BOOT_URL=http://<boot server>/boot # where the BMCs pull ISOs from; reachable only from the build host
 export BMCPW=<bmc pw file>                # BMC passwords, one "label: password" per line; never printed or committed
 export KUBE_PATH=<kubeconfig dir>         # a private directory (chmod 700) for kubeconfigs, outside every repo
 export HUB=$KUBE_PATH/kubeadmin-<hub>     # the hub's kubeconfig, kept out of every repo
@@ -54,21 +56,21 @@ Expect: no disagreement, exit 0.
 
 ```
 BMC=<bmc ip> SERIAL=<serial> LINE=<n>
-bmc --url http://10.2.0.82/boot/<wipe iso> boot-iso      # the published wipe ISO
+bmc --url $BOOT_URL/<wipe iso> boot-iso      # the published wipe ISO
 ```
 At the console press Enter at the GRUB menu, then Enter at "Press Enter to wipe N disk(s)". Expect: a `RECORD ... result=PASS` line per disk and `WIPE COMPLETE`. **Copy those lines.** Then `bmc eject-media`.
 
 - [ ] **A5. Build the boot media** on the FIPS build host:
 
 ```
-ssh -A <you>@10.2.0.99
+ssh -A <you>@$BUILD_HOST
 cd hub-images
 aws sso login --use-device-code --profile <profile>
 AWS_PROFILE=<profile> ./build.sh <hub>
 ```
 Expect: `ISO generated successfully`, then the rsync line. It also stores the new kubeadmin kubeconfig in Secrets Manager.
 
-- [ ] **A6. Boot the six nodes** from `http://10.2.0.82/boot/<hub>-agent.x86_64.iso`. **By hand**, 4.3.
+- [ ] **A6. Boot the six nodes** from `$BOOT_URL/<hub>-agent.x86_64.iso`. **By hand**, 4.3.
 
 - [ ] **A7. Wait for the install.**
 
@@ -187,7 +189,7 @@ KUBECONFIG=$HUB oc get infraenv -n hardware-inventory hardware-inventory -o json
 ```
 Download it (it carries a token: do not paste it anywhere), copy it to `/srv/boot` on the boot server through the build host.
 
-- [ ] **B4. Wipe each worker** as A4, then boot it from the discovery ISO: `bmc --url http://10.2.0.82/boot/<iso> boot-iso`.
+- [ ] **B4. Wipe each worker** as A4, then boot it from the discovery ISO: `bmc --url $BOOT_URL/<iso> boot-iso`.
 - [ ] **B5. Approve and label the Agents.** `infra/update-agents.yaml` in oac-infra, or by hand (6.2). Not yet run for real.
 - [ ] **B6. Merge the `hosted-clusters` entry**, then:
 
