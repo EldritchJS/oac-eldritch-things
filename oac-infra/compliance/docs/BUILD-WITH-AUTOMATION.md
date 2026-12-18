@@ -30,7 +30,7 @@ planned to be (RUNBOOK-AUTOMATION.md, "Kept manual"): the OIDC key upload,
 the other teams' requests (DNS, FlashBlade realm, Keycloak clients, moc-aws
 roles), `Retain` on the etcd-backup volume, and removing kubeadmin.
 
-Tools used (`compliance/tools/` unless noted):
+Tools used (`oac-infra/scripts/` unless noted):
 `bmc-node.sh`, `approve-node-csrs.sh`, `retire-workers.sh`,
 `aide-reinit.sh`, `check-node-lists.py`; in oac-infra
 `hub-images/build.sh`, `hub-images/render-lvms-disk-mc.py` and the `wipe/`
@@ -42,14 +42,14 @@ image; in oac-apps `bootstrap/` and `scripts/`.
 |---|---|---|
 | A1 | Day-one requests (DNS, AWS roles, Keycloak, FlashBlade realm) and the AWS identity | **By hand**, in parallel. Runbook 2 and 3 |
 | A2 | Wipe every node that is being reused, with a record | **Automated.** Turn any hardware RAID off first (runbook 6.2, RAID section), then `bmc-node.sh --bmc <ip> --serial <serial> --url $BOOT_URL/<wipe iso> boot-iso` (the published wipe ISO, currently `wipe-clear2.iso`). The image zero-fills, reads back and prints a `RECORD` line per disk. Keep those lines |
-| A3 | Install vars and the three node lists | **By hand** (4.1, 4.2, 13.1). Then check them: `compliance/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps` |
+| A3 | Install vars and the three node lists | **By hand** (4.1, 4.2, 13.1). Then check them: `scripts/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps` |
 | A4 | Build the boot media | **Automated.** On the FIPS build host: `ssh -A <you>@$BUILD_HOST`, `aws sso login`, `./build.sh <hub>`. It also puts USBGuard in the install manifests and renders the worker LVM MachineConfig |
 | A5 | Boot the nodes and wait | **By hand:** point `00hosts.yaml` at the ISO and run the boot playbook (4.3). Then `openshift-install agent wait-for install-complete --dir output/<hub>/work` |
 | A6 | First checks: FIPS, LUKS and Tang on every disk | **Automated.** `bootstrap/verify-compliance-hub.sh` (replaces the hand commands in 4.3 and 4.4) |
 | A7 | Service account issuer and OIDC keys | **Automated, with a decision.** `bootstrap/setup-oidc.sh -f`, which asks before it sets the issuer (4.5). The key upload itself stays manual-by-policy |
 | A8 | The hub's values and the compliance marker, one oac-apps PR | **By hand** (4.6, 4.10): copy compliant-dev-infra's, change names and networks. |
 | A9 | Bootstrap Argo | **Automated.** `bootstrap/setup-gitops.sh`, then `helm template bootstrap ./bootstrap --set hubName=<hub> \| oc apply -f -` (4.7) |
-| A10 | Storage is TLS only, before any volume | **Automated check.** `oac-apps/compliance/tests/hub-preflight.sh <hub>`, every check PASS (4.8) |
+| A10 | Storage is TLS only, before any volume | **Automated check.** `oac-infra/scripts/hub-preflight.sh <hub>`, every check PASS (4.8) |
 | A11 | ACS: init bundle, taint workaround, SecuredCluster | **Automated:** `HUB_KUBECONFIG=$HUB KUBECONFIG=$HUB CLUSTER_NAME=<hub> bootstrap/setup-acs.sh`. Otherwise by hand, 4.11 and 4.11a |
 | A12 | Record the etcd backup volume outside the hub | **By hand**, on purpose (4.12): `Retain` on the PV and the FlashBlade volume name into Secrets Manager |
 | A13 | Node hardening roll, then AIDE | **By hand** to pause, merge and unpause the pools (4.10). Then **automated:** `oac-apps/compliance/tools/aide-reinit.sh` (plan), `--apply` after you have read what changed. One node at a time |
@@ -79,14 +79,14 @@ The runbook's section 13, in order. Add the new node before retiring the old.
 
 | # | Step | How |
 |---|---|---|
-| C1 | The three lists name the node | **By hand** (13.1), then `compliance/tools/check-node-lists.py`. Merge them **before** the node boots |
+| C1 | The three lists name the node | **By hand** (13.1), then `scripts/check-node-lists.py`. Merge them **before** the node boots |
 | C2 | Wipe with a record | **Automated** (A2). Read the disks back if the `RECORD` lines are lost (13.2) |
 | C3 | Render and apply `98-worker-lvms-disk` | **Automated:** `KUBECONFIG=$HUB hub-images/render-lvms-disk-mc.py <hub>` (plan), then `--apply`. **It reboots every worker, one at a time**, so do it when the hub can take that. Without it the new node's LVM disk stays blank |
 | C4 | Install by UPI | **By hand** (13.3): fetch the worker ignition from the machine-config server with the `Accept` header, add `/etc/hostname`, `coreos-installer install` to `/dev/disk/by-id/wwn-0x<install disk>` |
 | C5 | First boot | **Automated.** `bmc-node.sh ... eject-media`, then `boot-disk-once`, then restart the node (`sudo systemctl reboot` in the live environment; `bmc-node.sh` has no restart action) (13.4) |
-| C6 | Approve the CSRs | **Automated.** `KUBECONFIG=$HUB compliance/tools/approve-node-csrs.sh --apply --wait <node>`. Run it again for any node whose address changed after a reboot |
+| C6 | Approve the CSRs | **Automated.** `KUBECONFIG=$HUB scripts/approve-node-csrs.sh --apply --wait <node>`. Run it again for any node whose address changed after a reboot |
 | C7 | The five checks | **By hand** (13.6): LUKS and Tang on both disks, `/dev/mapper/lvms` and `vg0`, one default route via `br-ex`, `br-storage` with the port and an address, the FlashBlade from a storage-network pod |
-| C8 | Retire the old node | **Automated, in order.** `compliance/tools/retire-workers.sh plan <node>`, then `cordon`, `move-etcd`, `drain` with `--apply`, then `bmc-node.sh ... poweroff`, then `delete-node --apply`. Name every outgoing node on every step (13.7) |
+| C8 | Retire the old node | **Automated, in order.** `scripts/retire-workers.sh plan <node>`, then `cordon`, `move-etcd`, `drain` with `--apply`, then `bmc-node.sh ... poweroff`, then `delete-node --apply`. Name every outgoing node on every step (13.7) |
 | C9 | Remove the node from the lists | **By hand**, one PR each (13.7) |
 | C10 | AIDE | **Automated.** `oac-apps/compliance/tools/aide-reinit.sh --all --apply` after a node was added or removed |
 

@@ -2,12 +2,12 @@
 # Retire hub workers in the runbook's order (13.7). Hub only: the hosted
 # clusters' etcd runs here.
 #
-#   KUBECONFIG=... compliance/tools/retire-workers.sh plan   node-a node-b     # read-only, the default
-#   KUBECONFIG=... compliance/tools/retire-workers.sh cordon node-a node-b --apply
-#   KUBECONFIG=... compliance/tools/retire-workers.sh move-etcd node-a node-b --apply
-#   KUBECONFIG=... compliance/tools/retire-workers.sh drain  node-a node-b --apply
-#   (power each off at its BMC: compliance/tools/bmc-node.sh ... poweroff, and wait for NotReady)
-#   KUBECONFIG=... compliance/tools/retire-workers.sh delete-node node-a node-b --apply
+#   KUBECONFIG=... scripts/retire-workers.sh plan   node-a node-b     # read-only, the default
+#   KUBECONFIG=... scripts/retire-workers.sh cordon node-a node-b --apply
+#   KUBECONFIG=... scripts/retire-workers.sh move-etcd node-a node-b --apply
+#   KUBECONFIG=... scripts/retire-workers.sh drain  node-a node-b --apply
+#   (power each off at its BMC: scripts/bmc-node.sh ... poweroff, and wait for NotReady)
+#   KUBECONFIG=... scripts/retire-workers.sh delete-node node-a node-b --apply
 #
 # Name every outgoing worker on every step: cordoning all of them before any
 # etcd member moves is what stops a recreated member landing on one of them.

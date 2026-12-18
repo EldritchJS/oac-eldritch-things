@@ -325,7 +325,7 @@ add the hub's two networks to the "OAC Networks" table at the top: its cluster
 VLAN and CIDR, and a `PureStorage <hub>` row with its VLAN and CIDR.
 
 **Done when:** the PR is open and its checks pass, and
-`~/oat/oac-infra/compliance/tools/check-node-lists.py` is not yet applicable
+`~/oat/oac-infra/scripts/check-node-lists.py` is not yet applicable
 (it needs the hub's `portworx.yaml` from step 17). Get the PR approved and
 merged: step 11 builds from `main`.
 
@@ -604,7 +604,7 @@ masters before.
 Then check the three node lists agree:
 
 ```
-$OAT/oac-infra/compliance/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
+$OAT/oac-infra/scripts/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
 ```
 
 **Done when:** the PR is merged and `check-node-lists.py` reports no
@@ -642,7 +642,7 @@ is Degraded:
 
 ```
 cd $OAT/oac-infra/compliance
-KUBECONFIG=$HUB AWS_PROFILE=$SM tests/hub-preflight.sh <hub>
+KUBECONFIG=$HUB AWS_PROFILE=$SM $OAT/oac-infra/scripts/hub-preflight.sh <hub>
 KUBECONFIG=$HUB oc get sc
 KUBECONFIG=$HUB oc -n nfs-tls get pods
 ```

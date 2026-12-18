@@ -5,7 +5,7 @@
 #
 # READ-ONLY. Every check here inspects state; none mutates the cluster.
 # The mutating test (GPU switch turnaround, T-08) is a separate script:
-#   ./gpu-switch-timing.sh
+#   scripts/gpu/gpu-switch-timing.sh
 #
 # Purpose: a regression net to run BEFORE and AFTER cluster hardening.
 # Remediating the 800-171 baseline is ~377 MachineConfigs and a rolling reboot
@@ -2138,6 +2138,6 @@ done
 
 printf '\n%s--------------------------------------------------%s\n' "$B" "$N"
 printf '%sPASS %d%s   %sFAIL %d%s   %sWARN %d%s   SKIP %d\n' "$G" "$PASS" "$N" "$R" "$FAIL" "$N" "$Y" "$WARN" "$N" "$SKIP"
-printf 'Not covered here: GPU switch turnaround (./gpu-switch-timing.sh, mutating),\n'
+printf 'Not covered here: GPU switch turnaround (scripts/gpu/gpu-switch-timing.sh, mutating),\n'
 printf 'VM function (vms/test-vm*.sh), GPU-to-VM end-to-end (vms/gpu/test-gpu-vm.sh)\n'
 [ "$FAIL" -gt 0 ] && exit 1 || exit 0

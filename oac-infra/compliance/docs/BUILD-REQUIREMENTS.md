@@ -46,17 +46,17 @@ Found by searching the tools and tests; the first group is what they call.
 - [ ] Each node's BMC address and serial, its install-disk and LVM-disk WWNs, its switch ports, and its MAC. Today this is the hardware table in the docs and `vars.yml`; `check-node-lists.py` checks the three lists agree.
 - [ ] The published wipe ISO on the boot server, and a fresh discovery ISO per hub (its download URL carries a token).
 
-## 2. What the builds depend on in `compliance/`
+## 2. What the builds depend on
 
-Everything the checklist calls with `$OAT/oac-infra/compliance/`:
+What the checklist calls, in `oac-infra` `scripts/` and `compliance/`, and in `oac-apps`:
 
 | What | Files | Calls out to | Note |
 |---|---|---|---|
-| Node and BMC tools | `compliance/tools/bmc-node.sh`, `approve-node-csrs.sh`, `retire-workers.sh`, `aide-reinit.sh` | `oc`, `jq`, `curl` | Self-contained. No other file needed |
-| List check | `compliance/tools/check-node-lists.py` | reads oac-infra and oac-apps | Defaults point at nothing: `--infra` and `--apps` are required arguments, and only its docstring example names `~/oat/...`; the build docs pass the paths explicitly |
-| Acceptance checks | `oac-apps/compliance/tests/verify.sh`, `hub-preflight.sh` | `oac-apps/compliance/lib/` (`tls-probe.py`, `gpu-claims.py`), `oac-apps/compliance/vms/` | **Mostly.** `verify.sh` finds `lib/` and the accepted lists through `VERIFY_LIB_DIR` and `VERIFY_DATA_DIR`; the defaults are this layout |
+| Node and BMC tools | `oac-infra/scripts/`: `bmc-node.sh`, `approve-node-csrs.sh`, `retire-workers.sh`. `oac-apps/compliance/tools/aide-reinit.sh` | `oc`, `jq`, `curl` | Self-contained. No other file needed |
+| List check | `oac-infra/scripts/check-node-lists.py` | reads oac-infra and oac-apps | Defaults point at nothing: `--infra` and `--apps` are required arguments, and only its docstring example names `~/oat/...`; the build docs pass the paths explicitly |
+| Acceptance checks | `oac-apps/compliance/tests/verify.sh`, `oac-infra/scripts/hub-preflight.sh` | `oac-apps/compliance/lib/` (`tls-probe.py`, `gpu-claims.py`), `oac-apps/scripts/vms/` | **Mostly.** `verify.sh` finds `lib/` and the accepted lists through `VERIFY_LIB_DIR` and `VERIFY_DATA_DIR`; the defaults are this layout |
 | Accepted-exception lists | `oac-apps/compliance/tests/*-accepted.txt`, `baseline-*.txt` | read by `verify.sh` | Evidence, not code. These are what "known and accepted" means |
-| The procedure | `compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`, `BUILD.md`, `RUNBOOK-AUTOMATION.md` and the build documents | none | Some of the runbook's links point at documents that are not included; they are plain text |
+| The procedure | `oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`, `BUILD.md`, `RUNBOOK-AUTOMATION.md` and the build documents | none | Some of the runbook's links point at documents that are not included; they are plain text |
 
 Already in CCI-MOC, so nothing to move: `oac-infra` `hub-images/` (including
 `build.sh` and `render-lvms-disk-mc.py`), `wipe/`, `infra/update-agents.yaml`;
@@ -79,7 +79,7 @@ Everything starts in `oac-infra` under `compliance/`. Candidates to move on to
 
 - [ ] `verify.sh` has a comment pointing at `~/kubeadmin-<name>`.
 - [ ] The three build documents no longer hold addresses: the build host, the boot server and the BMC networks are variables or placeholders. The runbook and plans still name some, and they are MOC-internal, so check whether the target repo is meant to carry them. `oac-apps` `docs/` already has `firewall-rules.md` and `hardware-inventory-and-configuration.md`, so there is precedent.
-- [ ] A search of the build documents, the runbook, `tools/`, `verify.sh` and `hub-preflight.sh` for password, token, key and AWS-key patterns found nothing on 2026-12-18. It is a pattern search, not a review, so have someone read them before they go in a shared repo.
+- [ ] A search of the build documents, the runbook, `scripts/`, `verify.sh` and `scripts/hub-preflight.sh` for password, token, key and AWS-key patterns found nothing on 2026-12-18. It is a pattern search, not a review, so have someone read them before they go in a shared repo.
 
 ## 4. To decide
 

@@ -250,7 +250,7 @@ Now check the three lists agree (the third is the hardware document, edited in
 5b), with both PRs' branches checked out:
 
 ```
-$OAT/oac-infra/compliance/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
+$OAT/oac-infra/scripts/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
 ```
 
 **Done when:** it reports no disagreement (it compares `vars.yml`, `00hosts.yaml`,
@@ -375,7 +375,7 @@ requests. It makes two: the second appears only after the first is approved,
 so use `--wait`:
 
 ```
-KUBECONFIG=$HUB $OAT/oac-infra/compliance/tools/approve-node-csrs.sh --apply --wait <node>
+KUBECONFIG=$HUB $OAT/oac-infra/scripts/approve-node-csrs.sh --apply --wait <node>
 ```
 
 **Done when:** the script reports the node `Ready`, and
@@ -432,7 +432,7 @@ outgoing node on every command**.
 ### Step 14. Plan
 
 ```
-R=$OAT/oac-infra/compliance/tools/retire-workers.sh
+R=$OAT/oac-infra/scripts/retire-workers.sh
 KUBECONFIG=$HUB $R plan <old node>
 ```
 

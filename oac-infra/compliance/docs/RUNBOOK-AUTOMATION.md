@@ -132,7 +132,7 @@ it exists, the harness.
 
 Three groups: **done**, **built and merged but not proven on the real
 thing**, and **not built or kept manual**. Nothing is waiting in review.
-PR numbers are in oac-apps, oac-infra or `compliance/tools/` as stated.
+PR numbers are in oac-apps, oac-infra or `oac-infra/scripts/` as stated.
 
 ### Done: merged, and run on real clusters or hardware
 
@@ -142,11 +142,11 @@ PR numbers are in oac-apps, oac-infra or `compliance/tools/` as stated.
 | Compliance verifier (sections 0, 2) | `bootstrap/verify-compliance-hub.sh`, oac-apps [#444](https://github.com/CCI-MOC/oac-apps/pull/444). Overlaps `setup-compliance-hub.sh`; tidy later | Passes on compliant-dev-infra and se-prod-hub, fails on andalusia as it should |
 | `resume-app-sync.sh` (section 3) | Pauses and resumes an Argo app's sync. oac-apps [#443](https://github.com/CCI-MOC/oac-apps/pull/443) | Real app: pause blocked a sync, resume let it through |
 | AIDE re-init | `oac-apps/compliance/tools/aide-reinit.sh` | `--apply` on real nodes 2026-12-17, incl. all four compliant-dev-workload0 nodes. Each node's next scan takes 6 to 30 minutes |
-| CSR approver | `compliance/tools/approve-node-csrs.sh`: approves only CSRs for named nodes, from the right signer and requestor | Real 2026-12-18 on U19-N02 (client and serving CSRs), then two workers whose address changed. Hostile CSRs refused against a fake `oc` |
-| BMC control | `compliance/tools/bmc-node.sh`: status, inventory, boot-iso, eject-media, one-time disk boot, boot-clear, power-off, force-off; checks the node's serial first | Real XCCs (U19-N02, N04) 2026-12-17/18 |
+| CSR approver | `scripts/approve-node-csrs.sh`: approves only CSRs for named nodes, from the right signer and requestor | Real 2026-12-18 on U19-N02 (client and serving CSRs), then two workers whose address changed. Hostile CSRs refused against a fake `oc` |
+| BMC control | `scripts/bmc-node.sh`: status, inventory, boot-iso, eject-media, one-time disk boot, boot-clear, power-off, force-off; checks the node's serial first | Real XCCs (U19-N02, N04) 2026-12-17/18 |
 | Wipe with a record | oac-infra [#68](https://github.com/CCI-MOC/oac-infra/pull/68): NIST 800-88 Clear, read-back, one `RECORD` line per disk | Run on U19-N04 and U19-N02. The record is copied off the console by hand (see "Not built") |
-| Worker retirement | `compliance/tools/retire-workers.sh`: cordon, move-etcd, drain, delete-node | `--apply` run 2026-12-18 retiring U19-N02. A real etcd member move is still untried: N02 had none |
-| Node-list check | `compliance/tools/check-node-lists.py`: vars.yml, portworx.yaml and 00hosts.yaml name the same nodes; WWNs quoted | Passes on compliant-dev-infra and se-prod-hub |
+| Worker retirement | `scripts/retire-workers.sh`: cordon, move-etcd, drain, delete-node | `--apply` run 2026-12-18 retiring U19-N02. A real etcd member move is still untried: N02 had none |
+| Node-list check | `scripts/check-node-lists.py`: vars.yml, portworx.yaml and 00hosts.yaml name the same nodes; WWNs quoted | Passes on compliant-dev-infra and se-prod-hub |
 
 ### Built and merged, not proven on the real thing
 

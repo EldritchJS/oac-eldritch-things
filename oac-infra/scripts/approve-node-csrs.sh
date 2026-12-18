@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Approve the CSRs of nodes you are adding, and nothing else (runbook 13.5).
 #
-#   KUBECONFIG=... compliance/tools/approve-node-csrs.sh node-a node-b           # plan
-#   KUBECONFIG=... compliance/tools/approve-node-csrs.sh --apply node-a node-b
-#   KUBECONFIG=... compliance/tools/approve-node-csrs.sh --apply --wait node-a   # until node-a is Ready
+#   KUBECONFIG=... scripts/approve-node-csrs.sh node-a node-b           # plan
+#   KUBECONFIG=... scripts/approve-node-csrs.sh --apply node-a node-b
+#   KUBECONFIG=... scripts/approve-node-csrs.sh --apply --wait node-a   # until node-a is Ready
 #
 # A UPI worker has no Machine object, so machine-approver will not approve it.
 # It sends two CSRs: a client one (signer kube-apiserver-client-kubelet,
@@ -31,7 +31,7 @@
 # and authenticate devices before access) and 3.1.1 (limit system access to
 # authorized devices). It approves a certificate only for a node an operator
 # named, and the decision is read from the signed request itself. Do not
-# replace it with the one-liner. compliance/tools/test-approve-node-csrs.sh checks that
+# replace it with the one-liner. scripts/test-approve-node-csrs.sh checks that
 # it still refuses what it should.
 set -uo pipefail
 

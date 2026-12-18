@@ -71,7 +71,7 @@ nist-dev-infra/STORAGE-BRINGUP.md.
 | I7 | `tlshd` on every node, before the first volume: the realm certificate in `cluster/<hub>/nfs-tls-ca`, and the `nfs-tls` values with `storageClass.enabled: false` | AWS Secrets Manager; `oac-apps` `values/<hub>/local-cluster/nfs-tls.yaml` | Hub owner (the certificate comes from the FlashBlade admins) | `tlshd` Ready on every node, one default StorageClass that mounts with `xprtsec=tls`, and no FlashBlade volume without it |
 | I8 | Object storage: `cluster/<hub>/pure-cosi` with `PUREFB_REALM=<realm>` (the realm's bare name) and `S3_ENDPOINT=s3.<hub domain>`; the pure-cosi and object-storage-proxy values; a DNS record for `s3.<hub domain>` to the proxy's cluster IP | AWS Secrets Manager; `oac-apps` (#168); `moc-aws` (#59) | Hub owner, moc-aws maintainers | A BucketClaim is Ready, and the hub resolves `s3.<hub domain>`. ACM observability and audit logging both need it |
 
-`tests/hub-preflight.sh <hub>` checks I2 to I7, read-only. Run it before
+`scripts/hub-preflight.sh <hub>` checks I2 to I7, read-only. Run it before
 calling any of them done.
 
 **Storage is TLS-only from its first volume.** A node that has a cleartext

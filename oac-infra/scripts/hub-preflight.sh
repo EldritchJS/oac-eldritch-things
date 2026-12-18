@@ -5,7 +5,7 @@
 # fetches the hub's public OIDC document, and reads the hub's API.
 #
 # Usage:
-#   KUBECONFIG=... AWS_PROFILE=... ./hub-preflight.sh <hub>
+#   KUBECONFIG=... AWS_PROFILE=... scripts/hub-preflight.sh <hub>
 #
 # <hub> is the name used in AWS and oac-apps (cluster/<hub>/..., values/<hub>/).
 # Run it before calling any step done, and before re-syncing hub-portworx.

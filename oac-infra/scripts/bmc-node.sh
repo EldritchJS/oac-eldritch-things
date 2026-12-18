@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Read and drive one node over its BMC's Redfish API (runbook 13.4, 13.7).
 #
-#   compliance/tools/bmc-node.sh --bmc 10.2.22.62 --serial J1016RCB status
-#   compliance/tools/bmc-node.sh --bmc ... --serial ... inventory        # read-only: CPUs, memory, NICs and link, drives
-#   compliance/tools/bmc-node.sh --bmc ... --serial ... --url http://... boot-iso   # mount the ISO, boot from it once, restart
-#   compliance/tools/bmc-node.sh --bmc ... --serial ... eject-media     # unmount the virtual media
-#   compliance/tools/bmc-node.sh --bmc ... --node ... boot-disk-once      # one-time UEFI Hard Disk override
-#   compliance/tools/bmc-node.sh --bmc ... --node ... boot-clear         # cancel the override
-#   compliance/tools/bmc-node.sh --bmc ... --node ... poweroff           # GracefulShutdown
-#   compliance/tools/bmc-node.sh --bmc ... --node ... forceoff           # ForceOff, for a node with no OS
+#   scripts/bmc-node.sh --bmc 10.2.22.62 --serial J1016RCB status
+#   scripts/bmc-node.sh --bmc ... --serial ... inventory        # read-only: CPUs, memory, NICs and link, drives
+#   scripts/bmc-node.sh --bmc ... --serial ... --url http://... boot-iso   # mount the ISO, boot from it once, restart
+#   scripts/bmc-node.sh --bmc ... --serial ... eject-media     # unmount the virtual media
+#   scripts/bmc-node.sh --bmc ... --node ... boot-disk-once      # one-time UEFI Hard Disk override
+#   scripts/bmc-node.sh --bmc ... --node ... boot-clear         # cancel the override
+#   scripts/bmc-node.sh --bmc ... --node ... poweroff           # GracefulShutdown
+#   scripts/bmc-node.sh --bmc ... --node ... forceoff           # ForceOff, for a node with no OS
 #
 # Every action first reads the system's HostName and serial and refuses unless
 # they match --node (HostName, case-insensitive) or --serial, so a wrong address

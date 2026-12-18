@@ -16,7 +16,7 @@ Giving a VM a physical NVIDIA GPU, and measuring what it costs to move a node be
 
 **Two 2-GPU VMs per node (2026-10-26):** `test-gpu-vm-pair.sh` ran two VMs with 2 GPUs each on `moc-r4pcc02u16`, in one project. Both passed tiers 1–3, and while both were running each guest's `nvidia-smi` listed its own 2 GPUs: 4 distinct UUIDs, none shared. In that first run tier 3's CUDA kernel ran on each VM's first GPU only; tier 3 now runs on every GPU in a guest, and a rerun the same day passed with CUDA on all four. GPU firmware (VBIOS) `96.00.DA.00.17` in both guests.
 
-`test-gpu-switch.sh` passed on u15 (2026-10-29): 57s to VM mode, 210s back, no reboot. See "How long does the driver stack actually take to come back?" below; `tests/gpu-switch-timing.sh` measured 73s / 208s earlier.
+`test-gpu-switch.sh` passed on u15 (2026-10-29): 57s to VM mode, 210s back, no reboot. See "How long does the driver stack actually take to come back?" below; `scripts/gpu/gpu-switch-timing.sh` measured 73s / 208s earlier.
 
 ## Cost warning
 
@@ -30,8 +30,8 @@ exists:
 | `test-gpu-switch.sh` | yes — a pod requesting `nvidia.com/gpu: 1` |
 | `test-gpu-memclear.sh` | yes — every passthrough GPU on one node |
 | `preflight.sh`, `setup-passthrough.sh` | no |
-| `../../tests/gpu-switch-timing.sh` | no — and refuses to run if anything else is holding one |
-| `../../tests/verify.sh` (T-06/T-07) | no — reads node state only |
+| `scripts/gpu/gpu-switch-timing.sh` | no — and refuses to run if anything else is holding one |
+| `oac-apps/compliance/tests/verify.sh` (T-06/T-07) | no — reads node state only |
 
 **Delete the workload when you are finished.** The GPU Operator's own
 daemonsets (driver, device plugin, `vfio-manager`, DCGM) bind and advertise
@@ -159,7 +159,7 @@ Untested options, recorded so nobody re-derives them:
 Nothing here is specific to `oac-dev-workload0`; the resource names, PCI ids and GPU node names are all discovered at runtime rather than hardcoded. On a new cluster:
 
 ```bash
-cd compliance/vms/gpu
+cd scripts/vms/gpu
 ./preflight.sh                              # what works, what is missing, what you may do
 AS_ADMIN=--as=system:admin ./preflight.sh   # same, plus what impersonation buys you
 ```
@@ -224,7 +224,7 @@ Beyond `oc`, `virtctl`, `python3` and the OpenShift Virtualization install the r
 Read-only first. It reports current state and what it would change, and exits:
 
 ```bash
-cd compliance/vms/gpu
+cd scripts/vms/gpu
 NODE=moc-r4pcc02u16 ./setup-passthrough.sh
 ```
 
@@ -265,7 +265,7 @@ jetty's u16 uses a pool named `gpu-pinned`. The setting can stay when the node g
 # GPU VM Test
 
 ```bash
-cd compliance/vms/gpu
+cd scripts/vms/gpu
 ./test-gpu-vm.sh
 ```
 
@@ -345,7 +345,7 @@ Run on 2026-10-01 against `jetty` (OpenShift Virtualization 4.22.9, GPU Operator
 **This test is destructive.** It cordons the node and deletes every GPU-holding pod on it, in every namespace, twice. It restores the original label and uncordons on exit including on failure, but evicted pods are not recreated — controller-managed ones reschedule themselves, bare pods and Notebooks do not. It refuses to start without an explicit confirmation, and prints the pods at risk first.
 
 ```bash
-cd compliance/vms/gpu
+cd scripts/vms/gpu
 NODE=moc-r4pcc02u16 ./test-gpu-switch.sh                              # lists what it would evict, then stops
 NODE=moc-r4pcc02u16 CONFIRM=yes-drain-this-node ./test-gpu-switch.sh  # runs
 ```
@@ -395,7 +395,7 @@ A table of per-milestone and total durations:
 
 ## Result: not yet run
 
-Never boots a VM, so storage was never a factor. Note that `tests/gpu-switch-timing.sh` has since measured the label-flip switch (73s / 208s, no reboot) without a drain; this test adds the drain and the eviction cost. It needs a node in `container` mode to start from, so `moc-r4pcc02u16` has to be flipped back first:
+Never boots a VM, so storage was never a factor. Note that `scripts/gpu/gpu-switch-timing.sh` has since measured the label-flip switch (73s / 208s, no reboot) without a drain; this test adds the drain and the eviction cost. It needs a node in `container` mode to start from, so `moc-r4pcc02u16` has to be flipped back first:
 
 ```bash
 NODE=moc-r4pcc02u16 APPLY=1 TARGET_WORKLOAD=container ./setup-passthrough.sh
@@ -419,7 +419,7 @@ Written down because they are the reason to run this at all, not afterthoughts.
 - **Do images built for a host's pods work in a tenant's VM?** **Not always (2026-10-29).** In k3s in an Ubuntu 24.04 guest with NVIDIA's container toolkit, vLLM in `ghcr.io/llm-d/llm-d-cuda` (a RHEL image) failed at startup with `ld: cannot find -l:libcuda.so.1`: the toolkit mounts the driver libraries at Ubuntu's `/usr/lib/x86_64-linux-gnu`, where the image's runtime linker finds them but its compiler, which builds kernels at startup, does not. Setting `LIBRARY_PATH=/usr/lib/x86_64-linux-gnu` in the pod fixed it. A tenant's guest OS is part of what its images must work with; an RHCOS guest, as in a HyperShift KubeVirt NodePool, would likely avoid this (not tested).
 - **Does llm-d run on FIPS nodes?** **Not as shipped (2026-10-29).** On jetty (FIPS on), vLLM in `ghcr.io/llm-d/llm-d-cuda` v0.8.0 and v0.9.0 aborts at startup with `FATAL FIPS SELFTEST FAILURE`. The image's own OpenSSL is fine; the abort comes from the OpenSSL 1.1.1k bundled in the `opencv-python-headless` wheel (opencv/opencv-python#1191), loaded when vLLM imports `cv2`. Blocking `cv2` with a `sitecustomize.py` (`sys.modules["cv2"] = None`, from a ConfigMap on `PYTHONPATH`) lets it serve text models. Reported to llm-d. Any AI image on a compliant cluster should be checked for bundled crypto libraries, not only its system OpenSSL.
 - **Can containers share a GPU without a licence?** **Yes (2026-10-28), with MIG.** u15 (container mode) labelled `nvidia.com/mig.config=all-1g.10gb`: the MIG manager split its 4 H100s into 28 slices of 10 GB and 16 SMs, and eight CUDA pods ran at once, each on its own slice (8 distinct MIG UUIDs over all four GPUs), all passing NVIDIA's `vectorAdd`. Reverted with `all-disabled`. With the ClusterPolicy's default `mig.strategy: single` a slice is advertised as plain `nvidia.com/gpu`, the same name as a whole GPU; only the node label (`NVIDIA-H100-80GB-HBM3-MIG-1g.10gb`) says otherwise. Billing per slice needs `mixed` (`nvidia.com/mig-1g.10gb`) or a collector that reads the label. `mixed` was not tried: it is a cluster-wide ClusterPolicy change.
-- **How long does the driver stack actually take to come back?** This is the number that decides whether node-level time-sharing is practical or whether GPU VM nodes should just be permanently dedicated. **About 1 minute to VMs and 3.5 minutes back, with no reboot (2026-10-29).** `test-gpu-switch.sh` on u15, with no GPU pods to drain: container GPUs withdrawn in 11s, vfio-manager running at 34s, all 4 passthrough GPUs advertised 11s later (57s in total); back to `container`, the passthrough resource went in 6s and all 4 container GPUs returned after 203s (210s in total). A container probe got a GPU before and after. This matches `tests/gpu-switch-timing.sh` (73s / 208s). Draining real GPU workloads adds their shutdown time on top. The first run's timings were wrong: a node that has been in `vm-passthrough` before keeps the passthrough resource at 0, and the test took that for advertised; fixed.
+- **How long does the driver stack actually take to come back?** This is the number that decides whether node-level time-sharing is practical or whether GPU VM nodes should just be permanently dedicated. **About 1 minute to VMs and 3.5 minutes back, with no reboot (2026-10-29).** `test-gpu-switch.sh` on u15, with no GPU pods to drain: container GPUs withdrawn in 11s, vfio-manager running at 34s, all 4 passthrough GPUs advertised 11s later (57s in total); back to `container`, the passthrough resource went in 6s and all 4 container GPUs returned after 203s (210s in total). A container probe got a GPU before and after. This matches `scripts/gpu/gpu-switch-timing.sh` (73s / 208s). Draining real GPU workloads adds their shutdown time on top. The first run's timings were wrong: a node that has been in `vm-passthrough` before keeps the passthrough resource at 0, and the test took that for advertised; fixed.
 - **What is the CUDA bandwidth penalty, if any?** **About 8% on the same node (2026-10-26).** The tier-3 program (pageable host memory, 512 MiB host-to-device) gave 16.6–16.8 GB/s in a container on `moc-r4pcc02u15` (5 runs, 2026-10-20) and 15.09–15.42 GB/s in a VM on the same node (5 runs, 2026-10-26; nothing on jetty changed in between): 7–10%. VMs on `moc-r4pcc02u16` gave 15.4–15.7 GB/s (2026-10-20), about 7% against u15's containers. Same program throughout, but not the card's peak.
 - **Does any of this survive a node reboot?** **Yes (2026-10-20).** After the MachineConfig rebooted both nodes, `u16` came back with its 4 GPUs on `vfio-pci` and `vfio_iommu_type1` loaded, and the four-VM run above passed on it.
 - **Is GPU memory cleared between tenants?** `test-gpu-memclear.sh` fills every GPU's memory with a pattern, stops the VM so the GPUs go back to the host, starts it and scans. A control scan without the reset shows whether the method can see leftovers at all. **Cleared (2026-10-20).** CUDA alone could not answer it: the guest's NVIDIA driver clears memory before handing it out. So `pramin.py` reads memory through BAR0's PRAMIN window, bypassing the driver. With the pattern held on all 4 GPUs, it found the pattern in 98.7% of sampled words (the rest are driver-reserved). The VM was then stopped mid-hold, as a tenant's VM would be, and started with the NVIDIA driver blocked from loading: every sampled word on every GPU read zero. **Repeated in a new VM (2026-10-26):** with `HANDOFF=new-vm`, VM A (pattern in 5,111,808 of 5,177,344 sampled words on each GPU) was deleted with its disk, and a new VM in a second project, with no GPU driver loaded, logged or bound, took the same four GPUs: every sampled word read zero. A second run added a positive control: a value written through the same window to 4 KiB of every GiB read back on all four GPUs, so the scan reached memory and its zeros are real. Firmware `96.00.DA.00.17`. What it ran on: memclear-record.md, which also says what it does not show. Limits: 256 KiB sampled per GiB, not every byte; one node, one firmware. **Repeated after the reinstall (2026-10-28)**, on kernel `687.46.1`, with the same numbers and the positive control. **Repeated on compliant-dev-workload0 (2026-12-09)**, on the same node (`a0-88-c2-27-c0-d4`), kernel `687.65.1`, OpenShift 4.22.22: same numbers, positive control included. The acceptance suite compares that record with every passthrough node.

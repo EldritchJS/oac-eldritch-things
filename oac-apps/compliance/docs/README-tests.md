@@ -152,8 +152,8 @@ lockout protection is not protection.
 
 | What | Where | Why separate |
 |---|---|---|
-| GPU switch turnaround | `./gpu-switch-timing.sh` | **Mutating** — unloads/reloads the driver |
-| Hub infrastructure preflight | `./hub-preflight.sh <hub>` | Checks a hub's infrastructure (BUILD.md I2 to I7), not its compliance, and needs AWS access. Read-only; reads secret metadata, never values. |
+| GPU switch turnaround | `scripts/gpu/gpu-switch-timing.sh` | **Mutating** — unloads/reloads the driver |
+| Hub infrastructure preflight | `oac-infra/scripts/hub-preflight.sh <hub>` | Checks a hub's infrastructure (BUILD.md I2 to I7), not its compliance, and needs AWS access. Read-only; reads secret metadata, never values. |
 | etcd restore rehearsal | `./etcd-restore-rehearsal.sh` | Creates one temporary pod in `etcd-backup`; restores the newest backup into it, serves it, compares with live. Control plane untouched. |
 | VM networking / storage / migration | `../vms/test-vm*.sh` | Creates VMs |
 | GPU-to-VM end-to-end | `../vms/gpu/test-gpu-vm.sh` | Creates a GPU VM |
@@ -208,7 +208,7 @@ Stage 1 was platform-only (6 rules, 2 CIS + 4 moderate). Stage 2 was node-only
 
 ## GPU switch turnaround — measured
 
-`./gpu-switch-timing.sh` flips a node between modalities and times how long
+`scripts/gpu/gpu-switch-timing.sh` flips a node between modalities and times how long
 until the target mode is actually serviceable (resource advertised **and** the
 right pods Ready **and**, for passthrough, the host driver gone).
 

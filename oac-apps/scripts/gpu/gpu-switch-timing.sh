@@ -12,9 +12,9 @@
 # Refuses to run if anything is actually using a GPU.
 #
 # Usage:
-#   ./gpu-switch-timing.sh                      # default node, both directions
-#   ./gpu-switch-timing.sh -n <node>            # pick the node
-#   ./gpu-switch-timing.sh -n <node> -o         # one way only, leave it switched
+#   scripts/gpu/gpu-switch-timing.sh                      # default node, both directions
+#   scripts/gpu/gpu-switch-timing.sh -n <node>            # pick the node
+#   scripts/gpu/gpu-switch-timing.sh -n <node> -o         # one way only, leave it switched
 #
 set -uo pipefail
 

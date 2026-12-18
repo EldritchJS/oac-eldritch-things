@@ -359,7 +359,7 @@ boots:
 KUBECONFIG=$W0 oc get nodes -o custom-columns=NAME:.metadata.name,GPU:.status.allocatable.nvidia\\.com/gpu
 ```
 
-Then `HUB_KUBECONFIG=$HUB KUBECONFIG=$HYP CLUSTER=<cluster> POOL=gpu compliance/vms/gpu/test-gpu-hosted-cluster.sh`
+Then `HUB_KUBECONFIG=$HUB KUBECONFIG=$HYP CLUSTER=<cluster> POOL=gpu oac-apps/scripts/vms/gpu/test-gpu-hosted-cluster.sh`
 checks the hub, the VM holding its GPUs, the guest and its ingress. **Expect WARNs
 on andalusia and treat them as normal:** its ingress check looks for a
 NodePortService and a wildcard route on the hypervisor (the cluster uses a

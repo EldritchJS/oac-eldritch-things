@@ -34,7 +34,7 @@ export KUBE_PATH=<kubeconfig dir>         # a private directory (chmod 700) for 
 export HUB=$KUBE_PATH/kubeadmin-<hub>     # the hub's kubeconfig, kept out of every repo
 export SM=<secrets manager aws profile>   # AWS_PROFILE for Secrets Manager
 export CO=<cluster operator aws profile>
-bmc() { $OAT/oac-infra/compliance/tools/bmc-node.sh --bmc "$BMC" --serial "$SERIAL" \
+bmc() { $OAT/oac-infra/scripts/bmc-node.sh --bmc "$BMC" --serial "$SERIAL" \
           --pass-file "$BMCPW" --pass-line "$LINE" "$@"; }   # set BMC, SERIAL, LINE per node
 ```
 
@@ -57,7 +57,7 @@ The long form of this part, up to a working hub, is [STEPS-HUB-BUILD.md](STEPS-H
 - [ ] **A3. The node lists agree.**
 
 ```
-$OAT/oac-infra/compliance/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
+$OAT/oac-infra/scripts/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
 ```
 Expect: no disagreement, exit 0.
 
@@ -132,7 +132,7 @@ Expect: all Synced and Healthy after about 30 minutes. `hub-portworx` stays Degr
 
 ```
 cd $OAT/oac-infra/compliance
-KUBECONFIG=$HUB AWS_PROFILE=$SM tests/hub-preflight.sh <hub>
+KUBECONFIG=$HUB AWS_PROFILE=$SM $OAT/oac-infra/scripts/hub-preflight.sh <hub>
 KUBECONFIG=$HUB oc get sc
 KUBECONFIG=$HUB oc -n nfs-tls get pods
 ```
@@ -238,7 +238,7 @@ Add the new node before retiring any old one.
 - [ ] **C1. Name it in the three lists and merge** (13.1): `vars.yml` (oac-infra), `portworx.yaml` `nodes:` (oac-apps), the hardware table. Merge **before** it boots. Then:
 
 ```
-$OAT/oac-infra/compliance/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
+$OAT/oac-infra/scripts/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
 ```
 - [ ] **C2. Switch ports** for the node's VLANs, an ansible-switches PR that a person runs. **By hand.**
 - [ ] **C3. Wipe it** as A4. Read the disks back if the `RECORD` lines are lost (13.2).
@@ -280,7 +280,7 @@ ssh core@<ip> sudo systemctl reboot
 - [ ] **C9. Approve its CSRs:**
 
 ```
-KUBECONFIG=$HUB $OAT/oac-infra/compliance/tools/approve-node-csrs.sh --apply --wait <node>
+KUBECONFIG=$HUB $OAT/oac-infra/scripts/approve-node-csrs.sh --apply --wait <node>
 ```
 Expect: `all named nodes Ready`. Run it again for any worker whose address changed.
 
@@ -289,7 +289,7 @@ Expect: `all named nodes Ready`. Run it again for any worker whose address chang
 - [ ] **C11. Retire the old node**, only after C10 passes on the new one. Name every outgoing node on every step:
 
 ```
-R=$OAT/oac-infra/compliance/tools/retire-workers.sh
+R=$OAT/oac-infra/scripts/retire-workers.sh
 KUBECONFIG=$HUB $R plan <node>
 KUBECONFIG=$HUB $R cordon <node> --apply
 KUBECONFIG=$HUB $R move-etcd <node> --apply

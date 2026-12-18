@@ -4,7 +4,7 @@
 # CSRs and records what would be approved. The certificate requests are real
 # (made with openssl), because the script reads the request itself.
 #
-#   compliance/tools/test-approve-node-csrs.sh
+#   scripts/test-approve-node-csrs.sh
 #
 # Needs bash, jq and openssl. Exit 0 if every case behaves, 1 otherwise.
 set -uo pipefail

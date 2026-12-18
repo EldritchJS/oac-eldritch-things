@@ -521,7 +521,7 @@ Argo does not retry a failed commit.
 
 ```
 cd ~/oat/oac-infra/compliance
-KUBECONFIG=$HUB AWS_PROFILE=$SM tests/hub-preflight.sh <hub>   # every check PASS
+KUBECONFIG=$HUB AWS_PROFILE=$SM $OAT/oac-infra/scripts/hub-preflight.sh <hub>   # every check PASS
 KUBECONFIG=$HUB oc get sc                  # pure-fb-nfsv4 (default), TLS
 KUBECONFIG=$HUB oc -n nfs-tls get pods     # tlshd Running on every node
 ```
@@ -2080,7 +2080,7 @@ owners** that sort ahead of `Hard Disk` and shadow it — here, a
 `Red Hat Enterprise Linux` and an `ironic1` entry. Delete them with
 `efibootmgr -b <n> -B` once the node is up.
 
-`compliance/tools/bmc-node.sh --bmc <ip> --serial <serial> boot-disk-once` sets the one-time
+`scripts/bmc-node.sh --bmc <ip> --serial <serial> boot-disk-once` sets the one-time
 override and `boot-clear` cancels it; `status` only reads. Each action reads the
 BMC's `HostName` and serial first and refuses unless they are the node you
 named (`--serial` on a Lenovo XCC, whose HostName is `XCC-<type>-<serial>`; `--node`
@@ -2097,7 +2097,7 @@ auto-approve it. Expect two CSRs per node, requestor
 `system:serviceaccount:openshift-machine-config-operator:node-bootstrapper`,
 subject `CN = system:node:<hostname>`. Read them before approving.
 
-`compliance/tools/approve-node-csrs.sh <node>...` does it: with `KUBECONFIG` set it lists
+`scripts/approve-node-csrs.sh <node>...` does it: with `KUBECONFIG` set it lists
 the pending CSRs and says which it would approve. It approves a CSR only for a
 node you named, only from the expected signer and requestor, and only when the
 request itself says `CN=system:node:<node>`, `O=system:nodes` (a serving
@@ -2165,12 +2165,12 @@ the quota is full.
 
 ### 13.7 Retiring the old workers, in this order
 
-`compliance/tools/retire-workers.sh plan <node>...` is read-only and says whether the
+`scripts/retire-workers.sh plan <node>...` is read-only and says whether the
 retirement can start: it counts the workers that stay against each hosted
 cluster's etcd members, names what is pinned to the outgoing nodes, and fails
 on a pool that is updating. The steps below are its `cordon`, `move-etcd`,
 `drain` and `delete-node` (each with `--apply`, each refusing if the step
-before it is not done); power-off is `compliance/tools/bmc-node.sh ... poweroff`. Name
+before it is not done); power-off is `scripts/bmc-node.sh ... poweroff`. Name
 every outgoing node on every step. On compliant-dev-infra it says a worker
 cannot go yet: three hosted-etcd members need three workers and two would
 stay, so add the replacement first.
