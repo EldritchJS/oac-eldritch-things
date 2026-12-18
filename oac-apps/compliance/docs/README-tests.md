@@ -236,7 +236,7 @@ currently hosting `central` and `central-db`.
 
 ## Known WARNs (expected, not bugs)
 
-Current state: **67 PASS, 0 FAIL, 2 WARN** (2026-10-26).
+Two WARNs are expected on a healthy cluster:
 
 - **T-02** — the nodes run OpenSSL FIPS provider `3.0.7-cda111b5812c30d4`, a
   security build newer than the certified `3.0.7-395c1a240fbfffd8`

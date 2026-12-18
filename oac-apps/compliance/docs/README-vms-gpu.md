@@ -38,31 +38,10 @@ daemonsets (driver, device plugin, `vfio-manager`, DCGM) bind and advertise
 the hardware but never request it as a pod resource, so they are not
 billable — that is just the operator doing its job.
 
-### Target cluster: the GPU test cluster, reinstalled (as of 2026-10-28)
+### Setting up by hand
 
-The test cluster was reinstalled on 2026-10-28 as a spoke of `oac-dev-infra` (FIPS on,
-nothing else installed), and set up again by hand for these tests. The
-results below from before that date are from the first install, on the same
-hardware.
-
-| | State |
-|---|---|
-| GPU nodes | `a0-88-c2-27-c2-d4` (`moc-r4pcc02u15`) and `a0-88-c2-27-c0-d4` (`moc-r4pcc02u16`), named by MAC since the reinstall — 4× NVIDIA H100-80GB-HBM3 each (8 total) |
-| GPU PCI id | `10DE:2330` (GH100 SXM5 80GB) |
-| OpenShift | 4.22.14, kernel `5.14.0-687.46.1.el9_8` (4.22.16 and `687.50.1` before the reinstall) |
-| OpenShift Virtualization | 4.22.12, from `install-operators.sh` |
-| NVIDIA GPU Operator | 26.7.2, `ClusterPolicy` state `ready`, `sandboxWorkloads` on with `defaultWorkload: container` |
-| `HyperConverged.permittedHostDevices` | (under `spec.virtualization` in HyperConverged v1) `10DE:2330` → `nvidia.com/GH100_H100_SXM5_80GB`, set by `setup-passthrough.sh` |
-| Unrequested-GPU protections (oac-apps #208) | `toolkit.env` `ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED=false` and admission policy `nvidia-runtimeclass-operator-only`, both applied by hand |
-| `nvidia.com/gpu.workload.config` | **u16 = `vm-passthrough`** (`GH100_H100_SXM5_80GB=4`); u15 = `container` (`nvidia.com/gpu=4`) |
-| CPU manager | `static` on u16 only (pool `gpu-pinned`, cores 0-7 reserved), for VMs with dedicated CPUs; u15 has the default `none` |
-| Default IngressController | `routeAdmission.wildcardPolicy: WildcardsAllowed` (2026-10-30, by hand), so KubeVirt hosted clusters with worker VMs on the test cluster can serve `*.apps.<cluster>.apps.<hub domain>` through the test cluster's router, with no MetalLB |
-| `vfio_iommu_type1` | Loaded at boot on both workers (`vfio-iommu-type1-machineconfig.yaml`) |
-| **Storage** | `pure-fb-nfsv4` (default) — Portworx CSI → Pure FlashBlade NFSv4.1, cleartext. Installed by hand from oac-apps' `nmstate` and `portworx` charts (below) |
-| Control plane | 3 masters, standalone, MachineConfig API present |
-
-Setting it up again, by hand, took these steps beyond the ones in
-"Prerequisites", in this order:
+On a cluster built without the oac-apps charts, these steps were needed
+beyond the ones in "Prerequisites", in this order:
 
 1. `vfio-iommu-type1-machineconfig.yaml` (reboots both workers), then
    `install-operators.sh`, then `setup-passthrough.sh` on u16.
@@ -79,9 +58,6 @@ Setting it up again, by hand, took these steps beyond the ones in
    hand install does not. Virtualization's own boot images
    (`openshift-virtualization-os-images`) made before the patch stay stuck
    until their DataVolumes are deleted.
-
-Re-run `./preflight.sh` rather than trusting this table — it is a snapshot, and
-it is the script's whole job to produce a current one.
 
 ### Previously inspected: `oac-dev-workload0` (read-only, 2026-10-01)
 
@@ -203,7 +179,7 @@ Beyond `oc`, `virtctl`, `python3` and the OpenShift Virtualization install the r
      -o jsonpath='{.spec.features.attributes.kernel\.config.elements.AMD_IOMMU}'
    ```
 
-   On both the oac-dev and the the test cluster H100 nodes this returns `y`. **`CONFIG_AMD_IOMMU=y` means the driver is built in, and on AMD it initialises from the firmware IVRS table by default** — `amd_iommu=on` is the default, not an opt-in. So the expectation is that no kernel-argument change is needed at all.
+   On both the oac-dev and the test cluster H100 nodes this returns `y`. **`CONFIG_AMD_IOMMU=y` means the driver is built in, and on AMD it initialises from the firmware IVRS table by default** — `amd_iommu=on` is the default, not an opt-in. So the expectation is that no kernel-argument change is needed at all.
 
    ✅ **This has now been checked directly on the GPU test cluster, and it holds.** Both H100 nodes report **103 IOMMU groups**, and their `/proc/cmdline` contains no `amd_iommu=` or `iommu=` argument of any kind. The IOMMU is on because the firmware says so, not because anyone asked for it. No kernel arguments, no MachineConfig, no reboots.
 
