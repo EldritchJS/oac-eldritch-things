@@ -16,9 +16,9 @@ export KUBECONFIG=...
 
 | Level | Checks |
 |---|---|
-| Read-only | Nodes Ready; one default StorageClass. Compliant clusters: FIPS on every node (T-01), default StorageClass is NFS over TLS. Virtualization: HyperConverged healthy, VM-capable nodes and virt-handler, ReadWriteMany for live migration. GPUs: ClusterPolicy ready, both GPU modes (T-06, T-07), `vfio_iommu_type1` and the IOMMU on passthrough nodes (not `amd_iommu=off`, groups present). GPU VMs (`../lib/gpu-vm-checks.py`): one tenant's GPU VMs per node, no GPU VM with `evictionStrategy` LiveMigrate (its own or the HyperConverged's), every passthrough resource a node advertises permitted on both CRs, no GPU VM on a `containerDisk` (WARN), `sandboxWorkloads` on wherever a node is labelled for VMs. Passthrough nodes compared with what the memory-clearing test ran on (`../vms/gpu/memclear-record.md`: kernel, device, reset method; WARN until the GPU firmware is recorded). Billing (T-17) last |
-| `--functional` | `../vms/test-vm.sh`, `test-vm-storage.sh`, `test-vm-migration.sh` in a throwaway project |
-| `--gpu` | `test-gpu-pod.sh` (a CUDA sample in a pod) and `../vms/gpu/test-gpu-vm.sh` (CUDA in a VM) |
+| Read-only | Nodes Ready; one default StorageClass. Compliant clusters: FIPS on every node (T-01), default StorageClass is NFS over TLS. Virtualization: HyperConverged healthy, VM-capable nodes and virt-handler, ReadWriteMany for live migration. GPUs: ClusterPolicy ready, both GPU modes (T-06, T-07), `vfio_iommu_type1` and the IOMMU on passthrough nodes (not `amd_iommu=off`, groups present). GPU VMs (`../lib/gpu-vm-checks.py`): one tenant's GPU VMs per node, no GPU VM with `evictionStrategy` LiveMigrate (its own or the HyperConverged's), every passthrough resource a node advertises permitted on both CRs, no GPU VM on a `containerDisk` (WARN), `sandboxWorkloads` on wherever a node is labelled for VMs. Passthrough nodes compared with what the memory-clearing test ran on (`../../scripts/vms/gpu/memclear-record.md`: kernel, device, reset method; WARN until the GPU firmware is recorded). Billing (T-17) last |
+| `--functional` | `../../scripts/vms/test-vm.sh`, `test-vm-storage.sh`, `test-vm-migration.sh` in a throwaway project |
+| `--gpu` | `test-gpu-pod.sh` (a CUDA sample in a pod) and `../../scripts/vms/gpu/test-gpu-vm.sh` (CUDA in a VM) |
 
 Results, read-only (2026-10-26): 32 PASS, 0 FAIL, 0 WARN on a hub with
 GPUs; 6 PASS, 0 FAIL on one with no VMs or GPUs (those sections skip). Just after a
@@ -147,8 +147,8 @@ lockout protection is not protection.
 | GPU switch turnaround | `scripts/gpu/gpu-switch-timing.sh` | **Mutating** — unloads/reloads the driver |
 | Hub infrastructure preflight | `oac-infra/scripts/hub-preflight.sh <hub>` | Checks a hub's infrastructure (BUILD.md I2 to I7), not its compliance, and needs AWS access. Read-only; reads secret metadata, never values. |
 | etcd restore rehearsal | `./etcd-restore-rehearsal.sh` | Creates one temporary pod in `etcd-backup`; restores the newest backup into it, serves it, compares with live. Control plane untouched. |
-| VM networking / storage / migration | `../vms/test-vm*.sh` | Creates VMs |
-| GPU-to-VM end-to-end | `../vms/gpu/test-gpu-vm.sh` | Creates a GPU VM |
+| VM networking / storage / migration | `../../scripts/vms/test-vm*.sh` | Creates VMs |
+| GPU-to-VM end-to-end | `../../scripts/vms/gpu/test-gpu-vm.sh` | Creates a GPU VM |
 
 ## Baseline
 
@@ -226,7 +226,7 @@ case; a node with GPU workloads to evict will be slower.
 The script refuses to run if any pod requests a GPU or any VMI is running, and
 warns if the target node hosts RHACS Central. A label flip evicts nothing, so
 it is safe alongside running non-GPU workloads — but **do not** use the
-cordon/drain path in `../vms/gpu/test-gpu-switch.sh` on whichever worker is
+cordon/drain path in `../../scripts/vms/gpu/test-gpu-switch.sh` on whichever worker is
 currently hosting `central` and `central-db`.
 
 > **Check, do not assume.** Those pods move. They were on `<gpu-node-1>`
