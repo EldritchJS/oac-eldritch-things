@@ -69,6 +69,21 @@ export KUBECONFIG=/path/to/kubeadmin-jetty    # see ../JETTY.md § Prerequisites
 Exit code is `0` if nothing FAILed. `WARN` and `SKIP` do not fail the run —
 they flag things needing a human, not broken things.
 
+### Where it finds its files
+
+By default `verify.sh` expects the layout it was written in: `lib/` beside
+`tests/`, and the `*-accepted.txt` lists and `baseline-<cluster>.txt` files in
+`tests/` itself. Two variables move them without editing the script:
+
+| Variable | Default | What it points at |
+|---|---|---|
+| `VERIFY_LIB_DIR` | `<this directory>/../lib` | `tls-probe.py` and `gpu-claims.py` |
+| `VERIFY_DATA_DIR` | this directory | the accepted-exception lists, and where baselines are read and written |
+
+Each list can still be set on its own (`OPERATOR_FIPS_ACCEPTED`,
+`NP_DEFAULT_DENY_ACCEPTED`, `MONITORING_ACCEPTED`, `PROMETHEUSRULE_ACCEPTED`,
+`IMAGE_FIPS_ACCEPTED`), and an individual setting wins over `VERIFY_DATA_DIR`.
+
 ## What each test asserts
 
 A hosted cluster's control plane (API servers, etcd) and its ACS Central

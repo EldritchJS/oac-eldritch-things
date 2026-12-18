@@ -25,6 +25,18 @@
 set -uo pipefail
 
 cd "$(dirname "$0")" || exit 2
+
+# Where this script finds its other files. The defaults are the layout it was
+# written in (lib/ beside tests/, the accepted-exception lists and baselines in
+# this directory), so nothing changes unless you set these.
+#   VERIFY_LIB_DIR   the directory holding tls-probe.py and gpu-claims.py
+#   VERIFY_DATA_DIR  the directory holding the *-accepted.txt lists and where
+#                    baseline-<cluster>.txt is read and written
+# The individual lists can still be overridden one by one (OPERATOR_FIPS_ACCEPTED
+# and the others below).
+VERIFY_HOME="$(pwd)"
+VERIFY_LIB_DIR="${VERIFY_LIB_DIR:-$VERIFY_HOME/../lib}"
+VERIFY_DATA_DIR="${VERIFY_DATA_DIR:-$VERIFY_HOME}"
 DEVICE_RESOURCE="${DEVICE_RESOURCE:-}"   # passthrough resource; read from each node when empty
 export DEVICE_RESOURCE
 GPU_NS=nvidia-gpu-operator
@@ -543,7 +555,7 @@ run_t13() {
   hdr "T-13  Storage traffic is encrypted (NFS over TLS)"
   info "No scanner checks this: the Compliance Operator does not inspect CSI"
   info "mount options, so a regression here is invisible to ocp4-moderate."
-  info "800-171 3.13.8 / SC-8. Detail: ../NFS-TLS.md"
+  info "800-171 3.13.8 / SC-8. Detail: NFS-TLS.md"
 
   local ns=nfs-tls
 
@@ -666,7 +678,7 @@ print(int((datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()//3600
   fi
   if ! oc get cronjob etcd-backup -n "$ns" >/dev/null 2>&1; then
     bad "no etcd-backup CronJob in $ns — etcd is not being backed up"
-    info "See ../manifests/15-etcd-backup.yaml"
+    info "See manifests/15-etcd-backup.yaml"
     return
   fi
   [ "$(jp cronjob etcd-backup "$ns" '{.spec.suspend}')" = "true" ] \
@@ -737,7 +749,7 @@ run_t15() {
   done
 
   local out
-  out=$(python3 ../lib/tls-probe.py "${targets[@]}")
+  out=$(python3 "$VERIFY_LIB_DIR/tls-probe.py" "${targets[@]}")
   [ -n "$out" ] || { bad "TLS probe produced no output"; return; }
 
   local name probe result detail fails errs
@@ -800,7 +812,7 @@ kubevirt_kubelet_tls() {
 # actually running and clean on every node. A Failed node means a watched
 # file under /boot, /root, /usr or /etc changed since the baseline -- an
 # intended change (GPU modality switch, manual fix) needs a re-init, anything
-# else needs investigating. Manifest: ../manifests/20-file-integrity.yaml.
+# else needs investigating. Manifest: manifests/20-file-integrity.yaml.
 run_t16() {
   hdr "T-16  File integrity monitoring on every node (SI-7)"
   local ns=openshift-file-integrity phase nodes n res bad_nodes=""
@@ -843,7 +855,7 @@ run_t17() {
     || { bad "could not list pods/workloads"; rm -rf "$d"; return; }
   oc get vm,vmi -A -o json > "$vms" 2>/dev/null || echo '{"items":[]}' > "$vms"
 
-  out=$(python3 ../lib/gpu-claims.py "$pods" "$wl" "$vms" "${GPU_CLAIM_ALLOW_NS:-}")
+  out=$(python3 "$VERIFY_LIB_DIR/gpu-claims.py" "$pods" "$wl" "$vms" "${GPU_CLAIM_ALLOW_NS:-}")
   # GPUs held per node by running pods in allowed namespaces, "node count".
   local allowed
   allowed=$(python3 - "$pods" "${GPU_CLAIM_ALLOW_NS:-}" <<'PY'
@@ -900,7 +912,7 @@ PY
 # operator-fips-accepted.txt (WARN, a recorded gap); anything else FAILs.
 # OLM's own packageserver ships with OpenShift and is skipped.
 # Record and decisions: operator-fips-inventory.md.
-OPERATOR_FIPS_ACCEPTED="${OPERATOR_FIPS_ACCEPTED:-./operator-fips-accepted.txt}"
+OPERATOR_FIPS_ACCEPTED="${OPERATOR_FIPS_ACCEPTED:-$VERIFY_DATA_DIR/operator-fips-accepted.txt}"
 run_t18() {
   hdr "T-18  Installed operators claim FIPS support"
   local d out
@@ -1257,7 +1269,7 @@ run_t24() {
 # networkpolicy-default-deny-accepted.txt WARN (the recorded gap, see
 # HUB-AND-CLUSTER-RUNBOOK 4.14); anything else FAILs. Found missing by the AI UAT
 # Harness, not by this script (MOC-issues #832).
-NP_DEFAULT_DENY_ACCEPTED="${NP_DEFAULT_DENY_ACCEPTED:-./networkpolicy-default-deny-accepted.txt}"
+NP_DEFAULT_DENY_ACCEPTED="${NP_DEFAULT_DENY_ACCEPTED:-$VERIFY_DATA_DIR/networkpolicy-default-deny-accepted.txt}"
 run_t25() {
   hdr "T-25  Namespaces have a default-deny NetworkPolicy (SC-7)"
   local d out
@@ -1413,7 +1425,7 @@ EOF
 #     openshift-*-operator namespaces whose monitors can never select
 #     anything. A monitor cannot collect from a namespace with nothing in
 #     it, and saying so eight times teaches people to skim the output.
-MONITORING_ACCEPTED="${MONITORING_ACCEPTED:-./monitoring-accepted.txt}"
+MONITORING_ACCEPTED="${MONITORING_ACCEPTED:-$VERIFY_DATA_DIR/monitoring-accepted.txt}"
 run_t27() {
   hdr "T-27  ServiceMonitors are scraped (AU-2, SI-4)"
   local d out nfail=0 nsm nread=0 src ns pod ctr port
@@ -1575,7 +1587,7 @@ EOF
 # such as kube_cronjob_* - so a rule placed where the wrong one evaluates it
 # never fires and never errors. Checks every PrometheusRule is loaded
 # somewhere and evaluating without error.
-PROMETHEUSRULE_ACCEPTED="${PROMETHEUSRULE_ACCEPTED:-./prometheusrule-accepted.txt}"
+PROMETHEUSRULE_ACCEPTED="${PROMETHEUSRULE_ACCEPTED:-$VERIFY_DATA_DIR/prometheusrule-accepted.txt}"
 run_t28() {
   hdr "T-28  PrometheusRules are loaded and evaluating (AU-6)"
   local d want got nrule
@@ -1667,7 +1679,7 @@ EOF
 # running on the cluster must come from a Red Hat registry, or have a line in
 # image-fips-accepted.txt: "ok:" lines PASS, other lines WARN as recorded
 # gaps, an image with no line FAILs.
-IMAGE_FIPS_ACCEPTED="${IMAGE_FIPS_ACCEPTED:-./image-fips-accepted.txt}"
+IMAGE_FIPS_ACCEPTED="${IMAGE_FIPS_ACCEPTED:-$VERIFY_DATA_DIR/image-fips-accepted.txt}"
 RH_IMAGE_PREFIXES="registry.redhat.io/ registry.access.redhat.com/ registry.connect.redhat.com/ quay.io/openshift-release-dev/ quay.io/openshift/"
 run_t31() {
   hdr "T-31  Running images outside Red Hat's registries have a recorded FIPS decision"
@@ -2101,8 +2113,8 @@ if [ -z "${GPU_CLAIM_ALLOW_NS+x}" ] && [ "$CLUSTER" = compliant-dev-workload0 ];
   GPU_CLAIM_ALLOW_NS='^clusters-andalusia$'
 fi
 if [ -z "${BASELINE_FILE:-}" ]; then
-  if [ "$CLUSTER" = jetty ]; then BASELINE_FILE=./baseline-fail-counts.txt
-  else BASELINE_FILE="./baseline-$CLUSTER.txt"; fi
+  if [ "$CLUSTER" = jetty ]; then BASELINE_FILE="$VERIFY_DATA_DIR/baseline-fail-counts.txt"
+  else BASELINE_FILE="$VERIFY_DATA_DIR/baseline-$CLUSTER.txt"; fi
 fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
@@ -2126,5 +2138,5 @@ done
 printf '\n%s--------------------------------------------------%s\n' "$B" "$N"
 printf '%sPASS %d%s   %sFAIL %d%s   %sWARN %d%s   SKIP %d\n' "$G" "$PASS" "$N" "$R" "$FAIL" "$N" "$Y" "$WARN" "$N" "$SKIP"
 printf 'Not covered here: GPU switch turnaround (./gpu-switch-timing.sh, mutating),\n'
-printf 'VM function (../vms/test-vm*.sh), GPU-to-VM end-to-end (../vms/gpu/test-gpu-vm.sh)\n'
+printf 'VM function (vms/test-vm*.sh), GPU-to-VM end-to-end (vms/gpu/test-gpu-vm.sh)\n'
 [ "$FAIL" -gt 0 ] && exit 1 || exit 0
