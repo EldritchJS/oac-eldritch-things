@@ -106,7 +106,7 @@ form is [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
 | D5 | Per-cluster component values (GPU operator, NFD if it has GPUs; no Portworx) | **By hand** |
 | D6 | Merge; admin kubeconfig; OIDC keys; moc-aws; SSO check | **By hand**, as B6 and the OIDC steps. **Automated:** `setup-oidc.sh -f -n` |
 | D7 | GPU pool: scale up in git, check the GPUs | **By hand** to scale; **automated check:** `vms/gpu/test-gpu-hosted-cluster.sh` |
-| D8 | The hypervisor's namespace quota and NetworkPolicy; ACS; scan and verify | **By hand** for the namespace; ACS and verify as B7 and B8 |
+| D8 | The hypervisor's namespace quota; ACS; scan and verify | **By hand** for the namespace; ACS and verify as B7 and B8 |
 
 ## What is still by hand, in one list
 

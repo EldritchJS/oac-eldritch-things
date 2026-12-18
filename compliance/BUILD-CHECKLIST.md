@@ -315,7 +315,7 @@ Only after the hub **and the hypervisor** pass `verify.sh`. There are no switch,
 - [ ] **D8. Kubeconfig, then OIDC keys** (`setup-oidc.sh -f -n`) as soon as the API answers, then merge the moc-aws PR.
 - [ ] **D9. Check SSO:** the OAuth authorize URL must redirect to `sso.massopen.cloud`, not to `/login`.
 - [ ] **D10. GPU pool, when needed:** `replicas: 0` to `1` in git. It costs money. Check the GPUs and run `vms/gpu/test-gpu-hosted-cluster.sh`. Scale back to 0 in git.
-- [ ] **D11. The hypervisor's namespace** `clusters-<cluster>` needs a quota and a NetworkPolicy. Set `GPU_CLAIM_ALLOW_NS` for the hypervisor's `verify.sh`.
+- [ ] **D11. The hypervisor's namespace** `clusters-<cluster>` needs a quota only (add it to the hypervisor's `namespace-guardrails-app.yaml`). Set `GPU_CLAIM_ALLOW_NS` to a regex naming every VM cluster's namespace for the hypervisor's `verify.sh`.
 - [ ] **D12. ACS, scan, verify, baseline** as B9 to B11. **After every restart, re-initialise AIDE** in the guest.
 
 If it shows the stock username and password login, or every Argo app reads `Unknown`: the cluster has no running worker. Check the VM on the hypervisor; a `Paused` VM is restarted with `virtctl restart`.

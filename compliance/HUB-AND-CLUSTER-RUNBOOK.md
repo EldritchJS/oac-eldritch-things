@@ -1518,7 +1518,8 @@ cluster (§7), as andalusia runs on compliant-dev-workload0.
   results land on the infra storage class, not `pure-fb-nfsv4`. Leave
   nfs-tls out: it goes only to Portworx clusters.
 - **On the hypervisor, after the VM cluster arrives:** its namespace is
-  new there and needs a quota and NetworkPolicy, and HyperShift's
+  new there and needs a quota (HyperShift's virt-launcher NetworkPolicy is already
+  there), and HyperShift's
   `default-ingress-passthrough` route needs the route annotations, which
   the ACM policies (platform-hardening `routeAnnotations`) apply by
   themselves.

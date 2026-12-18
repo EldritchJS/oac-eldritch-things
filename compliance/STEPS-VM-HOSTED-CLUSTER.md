@@ -76,11 +76,16 @@ KUBECONFIG=$HYP oc get vmi -A
   starts at **0 replicas**. A GPU pool costs money while its VM exists.
 - **Three networks that must not overlap the hypervisor's:** the cluster
   network, the service network, and the machine network (the hypervisor's pod
-  network, which is the chart default, and where the VM lives).
+  network, **10.132.0.0/14 on compliant-dev-workload0**, which the chart does not
+  default for you: andalusia sets it explicitly, and moves its own cluster network
+  to 10.140.0.0/14 and its service network to 172.33.0.0/16 so neither overlaps).
 - **Two addresses.** The **API address** comes from the **hub's** pool. The
   **ingress address** comes from the **hypervisor's** MetalLB pool (they are
   different clusters). Both must be free; check the network record in oac-apps
-  `docs/network-inventory-and-configuration.md`.
+  the hub's and the hypervisor's `metallb.yaml` and `hcp-config.yaml` and every
+  hosted cluster's `services.APIServer.ipAddress` and `ingress.ipAddress`. The
+  document `docs/network-inventory-and-configuration.md` in oac-apps does not list
+  them.
 - The OpenShift release (channel and image).
 
 **Done when:** each has an answer in the issue.
@@ -91,8 +96,8 @@ KUBECONFIG=$HYP oc get vmi -A
 
 | # | What | Repo | Done when |
 |---|---|---|---|
-| 2a | A Keycloak client: redirect URI is the HostedCluster's `oauthCallbackURLTemplate` with `mocsso` | `moc-keycloak` | merged, and its secret is at `cluster/<hub>/hostedcluster/<cluster>/keycloak-oidc`, property `client_secret` |
-| 2b | The cluster's `eso-<cluster>` and `cert-manager-<cluster>` roles and its OIDC issuer | `moc-aws` | open, **not merged** until step 9 |
+| 2a | A Keycloak client: redirect URI is the HostedCluster's `oauthCallbackURLTemplate` with `mocsso`. There is no sibling in `moc-keycloak` to copy, and the template exists only once the HostedCluster does, so this may have to wait until step 7 | `moc-keycloak` | merged, and its secret is at `cluster/<hub>/hostedcluster/<cluster>/keycloak-oidc`, property `client_secret` |
+| 2b | The cluster's `eso-<cluster>` and `cert-manager-<cluster>` roles and its OIDC issuer: two edits, a `merge(local.openshift_oidc_cluster_defaults, {...})` entry in `main.tf` and a `cluster_subdomain`, `zone_name` and policy entry in `cert-manager-policies.tf`. The default ESO secret prefixes apply, as for andalusia | `moc-aws` | open, **not merged** until step 9 |
 
 There is **no switch, `oac-infra` or hardware-record request**: the nodes are VMs.
 
@@ -180,7 +185,7 @@ networking:
   clusterNetwork:
     - cidr: <cluster network>
   machineNetwork:
-    - cidr: <hypervisor pod network>                  # the chart default
+    - cidr: <hypervisor pod network>                  # explicit: the chart has no default
   serviceNetwork:
     - cidr: <service network>
 nodePools:
@@ -193,6 +198,9 @@ nodePools:
     nodeLabels:
       massopen.cloud/general-purpose: "true"
     evictionStrategy: None
+    disk:                                             # required: the chart fails without it
+      size: 120Gi
+      storageClass: pure-fb-nfsv4
   - name: gpu                                         # only if the cluster gets GPUs
     replicas: 0                                       # scale up in git when needed
     cpu: 64
@@ -218,7 +226,7 @@ The reasons, so nobody "tidies" them away:
 - **`evictionStrategy: None`.** A GPU VM cannot live-migrate, and with
   HyperShift's default a hypervisor drain waits forever on CAPK. With `None` the
   drain shuts the VM down and KubeVirt restarts it on the other node (the
-  Machine may then show Failed: runbook 4.8). Leave `autoRepair` off.
+  Machine may then show Failed: the row in runbook section 9.1). Leave `autoRepair` off.
 - **`hugepages: 1Gi` on a GPU pool.** Without them a large VM with passed-through
   GPUs starts in about 19 s, outlasting virt-handler's timeout, and hot-plug
   fails. With them it starts in 5 to 7 s.
@@ -236,8 +244,10 @@ FlashBlade class (NFS over TLS), encrypted at rest by the FlashBlade (CMVP
 #5000), and the guest does not encrypt it. **This departs from the root
 encryption the bare-metal clusters have, and I found no entry for it in
 `EXCEPTIONS.md`.** Record it there, or decide it is not needed, before this is
-presented as a compliant cluster. Not checked: whether the authorizing
-official has accepted this.
+presented as a compliant cluster. The repo marks CMVP #5000 as **assumed**
+to cover the FlashBlade's controllers (`PLAN.md`, `tests/operator-fips-inventory.md`),
+so say so in the entry; at-rest encryption itself is confirmed enabled, AES-256-XTS
+(ops-issues #1742). Not checked: whether the authorizing official has accepted this.
 
 **Done when:** the PR is open and its checks pass.
 
@@ -251,6 +261,18 @@ official has accepted this.
 Copy them and change names, role ARNs (`eso-<cluster>`, `cert-manager-<cluster>`),
 `clusterDomain`, and `securedCluster.clusterName`. The rules:
 
+- **`namespace-guardrails-app.yaml` needs `metallb-system: null`** (andalusia's lines
+  12-15), or the shared guardrails apply a quota to a namespace the cluster does
+  not have and the sync fails in its first wave. It also needs entries for
+  `<cluster>`, `open-cluster-management-<cluster>`, `nvidia-gpu-operator` and
+  `openshift-nfd`: rename andalusia's.
+- **Do the hub-side lists in this PR too** (STEPS-HOSTED-CLUSTER.md step 13.3), not
+  after the cluster exists: the cluster's Argo apps and its audit forwarding need
+  them. For andalusia they are `audit-logging.yaml`, `etcd-backup.yaml` and
+  `namespace-guardrails-app.yaml` (entries `<cluster>`, `klusterlet-<cluster>` and
+  `clusters-<cluster>`); it is **not** in `platform-hardening.yaml`'s
+  `routeAnnotations.rateLimit.clusters` or `ipAllowlists.vpn.clusters`, so those
+  two are not needed for a VM cluster (not checked beyond andalusia).
 - **No Portworx and no nfs-tls.** The cluster has no storage of its own to
   encrypt over TLS; nfs-tls goes only to Portworx clusters.
 - **`nvidia-gpu-operator` and `nfd-operator` only if the cluster has GPUs.** The
@@ -337,8 +359,12 @@ boots:
 KUBECONFIG=$W0 oc get nodes -o custom-columns=NAME:.metadata.name,GPU:.status.allocatable.nvidia\\.com/gpu
 ```
 
-Then `compliance/vms/gpu/test-gpu-hosted-cluster.sh` (read its header for the
-arguments) checks the GPUs from inside.
+Then `HUB_KUBECONFIG=$HUB KUBECONFIG=$HYP CLUSTER=<cluster> POOL=gpu compliance/vms/gpu/test-gpu-hosted-cluster.sh`
+checks the hub, the VM holding its GPUs, the guest and its ingress. **Expect WARNs
+on andalusia and treat them as normal:** its ingress check looks for a
+NodePortService and a wildcard route on the hypervisor (the cluster uses a
+LoadBalancer), and it warns that `qosClass` is not Guaranteed (needs the static
+CPU manager, oac-apps #268).
 
 **Done when:** the node advertises all its GPUs and the test passes. Scale back
 to 0 in git when done. **Do not** use `virtctl stop`, and scale to 0 rather than
@@ -350,18 +376,27 @@ halting: a halt held only in cluster state is lost at the next template change.
 
 **Do:**
 
-1. **On the hypervisor**, `clusters-<cluster>` is new there and needs a quota
-   and a NetworkPolicy, the way the existing VM cluster's namespace has them.
-   The route annotations on its `default-ingress-passthrough` route come from the
-   ACM policy by themselves. Copy the existing namespace's entries (not
-   checked: which file holds them).
+1. **On the hypervisor**, `clusters-<cluster>` is created by the
+   `hostedClusters` entry from step 4 and needs a **quota only**: HyperShift's
+   virt-launcher NetworkPolicy is already there. Add
+   `guardrails.clusters-<cluster>.quota` to the hypervisor's
+   `values/<hub>/<hyp>/namespace-guardrails-app.yaml`, copying
+   `clusters-andalusia` (pods 20, pvc 50, requests.storage 4Ti, services 5,
+   nodeports 4, loadbalancers 2). It needs `services.loadbalancers` of at least 1
+   and `services.nodeports` of at least 2 for the mirrored router Service, and
+   room for two launchers during a Replace roll. The hub has its own separate
+   `clusters-<cluster>` entry (step 12.2). The route annotations on its
+   `default-ingress-passthrough` route come from the ACM policy by themselves.
 2. **ACS, scan, verify, baseline:** exactly STEPS-HOSTED-CLUSTER.md steps 13
    (hub-side lists), 14 and 15. The expected failing rules are the hosted
    cluster's two.
 3. **After every restart of a VM cluster, re-initialise AIDE** in the guest
-   (`aide-reinit.sh`): the GPU driver rebuild changes files.
+   (`tools/aide-reinit.sh`, plan first, then `--apply`, with the guest's kubeconfig): the GPU driver rebuild changes files.
 4. **On the hypervisor,** `verify.sh` would fail T-17 (billing) for the VM's GPUs.
-   Set `GPU_CLAIM_ALLOW_NS=clusters-<cluster>` so they WARN instead.
+   `GPU_CLAIM_ALLOW_NS` is a **regex**, and setting it replaces the default
+   (`^clusters-andalusia$`, applied only when it is unset on compliant-dev-workload0).
+   For a second VM cluster set `GPU_CLAIM_ALLOW_NS='^clusters-(andalusia|<cluster>)$'`,
+   or change the default in `verify.sh` (line 2101), so the VMs WARN instead.
 
 **Done when:** the cluster verifies with the hosted cluster's two expected
 rules, and the hypervisor's `verify.sh` has no new FAIL.
@@ -380,7 +415,8 @@ These are all things that happened to andalusia:
   node rejoins in about two minutes and SSO returns a few minutes later. This is
   why the `cpu` pool and its disk matter: the VM's disk is an NFS file.
 - **A drain of a hypervisor node leaves a Machine Failed.** Clear it by hand
-  (runbook 4.8). With `evictionStrategy: None` the VM should restart on its own.
+  (runbook 9.1, the KubeVirt rows: remove the Machine's `status.failureReason` and
+  `failureMessage` on the hub). With `evictionStrategy: None` the VM should restart on its own.
 - **A replacement VM will not start,** a rolling update stalls: the GPU pool's
   `maxSurge: 0` is what prevents a deadlock; if the old VM is stuck, delete its
   VMI by hand.
@@ -398,7 +434,7 @@ someone scales it, registered with ACS, scanned and baselined.
 - **Steps 1, 4 to 6** are decisions and text in files.
 - **Step 2** is other teams' work.
 - **Step 5's disk encryption** is a recorded departure that has no exception entry.
-- **Step 12.1** (the hypervisor namespace's quota and NetworkPolicy) has no file
-  named here: not checked.
+- **Step 12.1** (the hypervisor namespace's quota) and 12.4 (the allow-list regex)
+  are by hand.
 - **Steps 8 and 12.2** reuse the hosted-cluster steps, including `setup-acs.sh`,
   which has not been run on a real cluster.
