@@ -177,6 +177,8 @@ Expect: every FAIL fixed or in the known list (4.14). Save the first results as 
 
 ## B. A hosted workload cluster
 
+The long form of this part, one action per step, is [STEPS-HOSTED-CLUSTER.md](STEPS-HOSTED-CLUSTER.md).
+
 Only after the hub passes A18.
 
 - [ ] **B1. Requests:** Keycloak client, FlashBlade realm, DNS. **By hand**, 6.1, in parallel.
