@@ -6,6 +6,8 @@ day against oac-apps main (e5e39de) and oac-infra main**. The first version
 was written from the runbook alone and was wrong about four items. Nothing
 here has been run by me; "exists" means the file is in the repo.*
 
+The build procedure that uses these tools is [BUILD-WITH-AUTOMATION.md](BUILD-WITH-AUTOMATION.md).
+
 The aim is to try the first items on the dev rebuild, once the naming
 convention settles (the se-dev rename is parked; see
 [SE-DEV-RENAME-PLAN.md](SE-DEV-RENAME-PLAN.md)).
