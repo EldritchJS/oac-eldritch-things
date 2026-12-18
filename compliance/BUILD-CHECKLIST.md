@@ -18,11 +18,12 @@ read the runbook's section 9.
 
 ```
 export OAT=~/oat                          # or /tmp/build, or wherever the three repos are
+export BMCPW=~/bmcpw.txt                  # BMC passwords, one "label: password" per line; never printed or committed
 export HUB=~/kubeadmin-<hub>              # the hub's kubeconfig, kept out of every repo
 export SM=<secrets manager aws profile>   # AWS_PROFILE for Secrets Manager
 export CO=<cluster operator aws profile>
 bmc() { $OAT/oac-eldritch-things/tools/bmc-node.sh --bmc "$BMC" --serial "$SERIAL" \
-          --pass-file ~/bmcpw.txt --pass-line "$LINE" "$@"; }   # set BMC, SERIAL, LINE per node
+          --pass-file "$BMCPW" --pass-line "$LINE" "$@"; }   # set BMC, SERIAL, LINE per node
 ```
 
 - [ ] Check the checkouts are there:
