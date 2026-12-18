@@ -12,12 +12,11 @@ What is built, and what has been run for real, is in
 
 ## Assumes
 
-This describes the build **once these are merged**. Until they are, the step
+This describes the build **once this is merged**. Until it is, the step
 marked "needs" is by hand.
 
 | Needs | Replaces |
 |---|---|
-| oac-infra [#71](https://github.com/CCI-MOC/oac-infra/pull/71), `render-lvms-disk-mc.py` | Rendering `98-worker-lvms-disk` by hand (C3) |
 | oac-apps [#454](https://github.com/CCI-MOC/oac-apps/pull/454), `bootstrap/setup-acs.sh` | The ACS init bundle and the taint workaround, by hand (A11, B6) |
 
 Everything else named here is already merged. Not automated, and not planned
@@ -76,7 +75,7 @@ The runbook's section 13, in order. Add the new node before retiring the old.
 |---|---|---|
 | C1 | The three lists name the node | **By hand** (13.1), then `tools/check-node-lists.py`. Merge them **before** the node boots |
 | C2 | Wipe with a record | **Automated** (A2). Read the disks back if the `RECORD` lines are lost (13.2) |
-| C3 | Render and apply `98-worker-lvms-disk` | **Automated** once #71 is merged: `KUBECONFIG=$HUB hub-images/render-lvms-disk-mc.py <hub>` (plan), then `--apply`. **It reboots every worker, one at a time**, so do it when the hub can take that. Without it the new node's LVM disk stays blank |
+| C3 | Render and apply `98-worker-lvms-disk` | **Automated:** `KUBECONFIG=$HUB hub-images/render-lvms-disk-mc.py <hub>` (plan), then `--apply`. **It reboots every worker, one at a time**, so do it when the hub can take that. Without it the new node's LVM disk stays blank |
 | C4 | Install by UPI | **By hand** (13.3): fetch the worker ignition from the machine-config server with the `Accept` header, add `/etc/hostname`, `coreos-installer install` to `/dev/disk/by-id/wwn-0x<install disk>` |
 | C5 | First boot | **Automated.** `bmc-node.sh ... eject-media`, then `boot-disk-once`, then restart the node (`sudo systemctl reboot` in the live environment; `bmc-node.sh` has no restart action) (13.4) |
 | C6 | Approve the CSRs | **Automated.** `KUBECONFIG=$HUB tools/approve-node-csrs.sh --apply --wait <node>`. Run it again for any node whose address changed after a reboot |
@@ -99,4 +98,4 @@ which only a brand-new cluster can test.
 "Automated" means the tool exists, not that it has run for real. The
 "Done" and "not proven" tables in RUNBOOK-AUTOMATION.md say which. Today the
 steps with no real run behind them are B5 (`update-agents.yaml`), the
-`--apply` of C3 and the USBGuard result of A4, which only a rebuild shows.
+`--apply` of C3 (its plan has run) and the USBGuard result of A4, which only a rebuild shows.

@@ -2136,7 +2136,9 @@ the quota is full.
   `vars.yml`.** The node joins and is `Ready` with its LVM disk blank,
   because `lvms-disk.sh` has no line for its hostname. Render the template
   from `vars.yml`, diff it against `oc get mc 98-worker-lvms-disk`, apply
-  it, and expect the whole worker pool to roll, one node at a time. The
+  it, and expect the whole worker pool to roll, one node at a time.
+  `KUBECONFIG=$HUB oac-infra/hub-images/render-lvms-disk-mc.py <hub>` does
+  the render and diff, and `--apply` applies it. The
   diff should be only the node lines you changed (and any Tang pins that
   `vars.yml` has gained since). The change only runs when a disk is first
   set up, so existing workers are unaffected by it.

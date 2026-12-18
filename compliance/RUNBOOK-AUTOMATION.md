@@ -154,12 +154,12 @@ PR numbers are in oac-apps, oac-infra or this repo's `tools/` as stated.
 |---|---|
 | USBGuard in the install manifests (section 2), oac-infra [#66](https://github.com/CCI-MOC/oac-infra/pull/66) | A test media build puts both MachineConfigs in the installer's state. Not shown: that USBGuard ends up enabled on a freshly installed hub. Only the rebuild shows it |
 | `update-agents.yaml` for workers (section 3), oac-infra [#67](https://github.com/CCI-MOC/oac-infra/pull/67) | `--check` against compliant-dev-infra matched all four workload0 hosts. Never run for real |
+| `hub-images/render-lvms-disk-mc.py`, oac-infra [#71](https://github.com/CCI-MOC/oac-infra/pull/71), merged 2026-12-18 | Renders `98-worker-lvms-disk` from vars.yml, diffs it against the live MachineConfig and applies it (rolls the worker pool). The plan was run on both hubs, and showed the real difference after U19-N02 left. **`--apply` has not been run** |
 
 ### In review: not merged
 
 | Item | State |
 |---|---|
-| `render-lvms-disk-mc.py`, oac-infra [#71](https://github.com/CCI-MOC/oac-infra/pull/71) | Renders `98-worker-lvms-disk` from vars.yml, diffs it against the live MachineConfig and applies it (rolls the worker pool). Plan tested on two hubs; `--apply` not run |
 | `bootstrap/setup-acs.sh`, oac-apps [#454](https://github.com/CCI-MOC/oac-apps/pull/454) | Tzu-Mainn's script for runbook 4.11a (the ACS taint). Approved. Two review points raised; I have not run it |
 
 ### Not built, or kept manual on purpose
