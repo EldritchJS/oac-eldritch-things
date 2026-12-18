@@ -1967,8 +1967,24 @@ NetworkManager profile.
 ### 13.2 Wipe the disks, with a record
 
 Before anything is installed, and whenever hardware is reused (800-171
-3.8.3, BUILD.md Part 2 §5): `wipefs -a` then `blkdiscard -f` on every
-disk, confirm `0 signatures found`, and keep the output.
+3.8.3, BUILD.md Part 2 §5): boot the wipe image (oac-infra `wipe/`, #68),
+which overwrites every disk with zeros (NIST 800-88 Clear), reads each one
+back and prints a `RECORD` line per disk with the result. Keep the lines.
+Turn a hardware RAID off first (above), or only its virtual disk is
+wiped. Tried on U19-N02 (2026-12-17): both 447 GiB disks read back as
+all zeros, about 21 minutes each when run together.
+
+Take the `RECORD` lines from the console as it finishes: the screen blanks
+when idle (tap Shift), and a console opened on the wrong BMC address is
+black too. If they are lost, boot the image again, type any letter at the
+prompt to reach a shell without wiping, and read each disk back:
+
+```
+for d in sda sdb; do ( n=$(dd if=/dev/$d bs=4M 2>/dev/null | tr -d '\000' | wc -c); echo "$d nonzero_bytes=$n" ) & done; wait
+```
+
+`0` for every disk is the record. The shell has no `/usr/sbin` on its
+PATH, so `ip` and `basename` are not found; use `/sys/class/net`.
 
 ### 13.3 Install: the UPI path, not `oc adm node-image`
 
@@ -2092,6 +2108,26 @@ nothing. Run a throwaway pod in the `portworx` namespace with
 isolation refuses a cross-namespace reference, and the `portworx`
 namespace has a pod quota, so copy the NAD into a scratch namespace if
 the quota is full.
+
+**Two more things the 2026-12-18 test on U19-N02 found, both silent:**
+
+- **The `98-worker-lvms-disk` MachineConfig is not re-rendered by merging
+  `vars.yml`.** The node joins and is `Ready` with its LVM disk blank,
+  because `lvms-disk.sh` has no line for its hostname. Render the template
+  from `vars.yml`, diff it against `oc get mc 98-worker-lvms-disk`, apply
+  it, and expect the whole worker pool to roll, one node at a time. The
+  diff should be only the node lines you changed (and any Tang pins that
+  `vars.yml` has gained since). The change only runs when a disk is first
+  set up, so existing workers are unaffected by it.
+- **A worker reboot whose DHCP lease changed fails once.** CRI-O binds its
+  stream address to the old IP and exits (`listen tcp 10.20.18.114:0: bind:
+  cannot assign requested address`), so the kubelet never starts and the
+  node stays `NotReady` with its console showing `Failed to start
+  Container Runtime Interface for OCI`. A plain restart fixes it (a second
+  boot reads the new address). Both new addresses then need a serving CSR
+  approved (`approve-node-csrs.sh --apply <node>`), and until it is, `oc
+  debug` fails with a certificate "valid for <old ip>". `vars.yml`'s `ip:`
+  for a worker is only the lease it had at install.
 
 ### 13.7 Retiring the old workers, in this order
 
