@@ -70,6 +70,8 @@ AWS_PROFILE=<profile> ./build.sh <hub>
 ```
 Expect: `ISO generated successfully`, then the rsync line. It also stores the new kubeadmin kubeconfig in Secrets Manager.
 
+**Careful on an existing hub.** A real run replaces `cluster/<hub>/kubeadmin` in Secrets Manager with the new, not-yet-installed cluster's kubeconfig, and replaces the ISO on the boot server. To try the build without either, run it with `NO_STORE=1 NO_UPLOAD=1` in front (`hub-images/README.md`). Use `NO_UPLOAD=1` and move the ISO yourself if you have no agent to forward.
+
 - [ ] **A6. Boot the six nodes** from `$BOOT_URL/<hub>-agent.x86_64.iso`. **By hand**, 4.3.
 
 - [ ] **A7. Wait for the install.**

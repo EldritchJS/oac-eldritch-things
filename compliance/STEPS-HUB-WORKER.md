@@ -204,7 +204,9 @@ Every cluster's running nodes are already listed in this file, and the group's
 `boot_image_url` is already the same ISO the running workers have, so this adds
 no new risk. The file's own precedent is adding nodes before they boot (se-prod
 workload0's two nodes, 2026-12-15). `mac_addr` is optional; `update-agents.yaml`
-needs it for hosted-cluster workers, not for a hub worker.
+needs it for hosted-cluster workers, not for a hub worker. The repo's own
+docs run these playbooks limited to a group (`ansible-playbook boot-image.yaml
+-l <group>`), and unlimited runs are not described anywhere; do the same.
 
 **Done when:** the PR is open and its checks pass. Reviewers for oac-infra:
 tzumainn, naved001, larsks, DanNiESh, computate, schwesig, memalhot. Do not
@@ -224,7 +226,9 @@ merge it after step 6 passes.
 ```
 
 The interface name is **not the same on every machine**, even within one
-batch. Copy a sibling's value only if the node has the same model and the
+batch. On 2026-12-18 all five se-prod-hub workers use `ens5f1np1`, and two of
+compliant-dev-infra's three do (the third, in a different slot, uses
+`ens6f1np1`). Copy a sibling's value only if the node has the same model and the
 same card in the same slot. After the node joins (step 12) you check it, and
 if it is wrong you fix it by another small PR. A missing or wrong entry looks
 fine: the storage bridge is created with no port.
@@ -324,7 +328,7 @@ one that is mounted. Then:
 bmc --url $BOOT_URL/<new iso name> boot-iso
 ```
 
-**Done when:** you can `ssh core@<the node's address>` with the cluster's key (ask where it is kept) (its address from the
+**Done when:** you can `ssh core@<the node's address>` with the cluster's key (Secrets Manager `cluster/<hub>/sshkey`, field `privateKey`) (its address from the
 DHCP lease; read it from the console) and `lsblk` shows its two disks.
 
 ### Step 10. Install to the system disk

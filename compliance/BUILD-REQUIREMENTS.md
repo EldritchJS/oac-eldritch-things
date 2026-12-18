@@ -13,10 +13,10 @@ Facts here were read from the repos on 2026-12-18. **Where it says
 
 ### Access
 
-- [ ] GitHub: push to CCI-MOC `oac-apps`, `oac-infra`, `ansible-switches`; review by the people the repos name. `oac-apps` runs commitlint, so every commit needs a body.
-- [ ] AWS SSO profiles: one that can read and write the hub's Secrets Manager entries (`SM` in the checklist), one for the cluster operator role (`CO`, used by `setup-oidc.sh`), and the profile `build.sh` uses on the build host.
+- [ ] GitHub: push to CCI-MOC `oac-apps`, `oac-infra`, `ansible-switches`; review by the people the repos name. `oac-apps` runs commitlint, so every commit needs a body. oac-apps's `CONTRIBUTING.md` asks contributors to write their own commit messages and PR descriptions even when using AI help, and to run `pre-commit install -t pre-commit -t commit-msg`. It states the 7-rules limits (50-character subject, 72-column body); CI (`.commitlintrc.js`) enforces the looser 60 and 75.
+- [ ] AWS SSO profiles: one that can read and write the hub's Secrets Manager entries (`SM` in the checklist), one for the cluster operator role (`CO`, used by `setup-oidc.sh`), and the profile `build.sh` uses on the build host. Secrets Manager names the build uses: `hub-images/pull-secret`, `cluster/<hub>/sshkey` (`publicKey` and `privateKey`; ECDSA or RSA, not Ed25519, because of FIPS) and `cluster/<hub>/kubeadmin`.
 - [ ] The BMC password file (`BMCPW`): `label: password` per line, one line per BMC network. Never printed, never committed. Who holds it is a question for Part 4.
-- [ ] SSH to the FIPS build host (`BUILD_HOST`) with agent forwarding. The boot server (`BOOT_URL`) is only reachable through it, and the BMCs pull ISOs from that server.
+- [ ] SSH to the FIPS build host (`BUILD_HOST`) with agent forwarding. The boot server (`BOOT_URL`) is only reachable through it, and the BMCs pull ISOs from that server. Access comes from a PR to `oac-infra` adding your keys under `people/<you>/ssh-keys` and `wireguard-keys`, with larsks as reviewer (`README.access.md`); the build host's login list is `builder/operators`, applied by `builder/sync-accounts.sh`. Internal addresses are reached over the MOC WireGuard VPN. The boot server is the "bastion": `build.sh` copies the ISO to its `/srv/boot`, which is group-writable by `wheel`.
 - [ ] A network path to the BMCs (every BMC network, one line each in the password file), to the nodes, and to the hub APIs. Hub kubeconfigs are stored in Secrets Manager as `cluster/<hub>/kubeadmin`.
 - [ ] A Red Hat pull secret whose account has the ACM and ACS entitlements, not only OpenShift's (runbook 4.11).
 - [ ] Who to ask, in parallel, for the requests no tool makes (DNS and AWS roles in moc-aws, Keycloak clients in moc-keycloak, a FlashBlade realm in everpure-moc, switch ports in ansible-switches). The runbook's section 2 has the list.
@@ -80,7 +80,7 @@ with CCI-MOC as `upstream`; the merged PRs are on CCI-MOC.
 
 ## 4. To decide
 
-1. **Where the procedure lives.** One runbook in `oac-apps` `docs/`, or in `oac-infra`, which holds the hardware, the boot media and the wipe? The hub procedure spans both.
+1. **Where the procedure lives.** One runbook in `oac-apps` `docs/`, or in `oac-infra`, which holds the hardware, the boot media and the wipe? The hub procedure spans both. Precedent: `oac-apps` `docs/` already holds `hub-cluster-deployment.md` and `workload-cluster-deployment.md`. They are out of date (they link to `open-accelerator-infra` and `ai-ivp`, name `create_agent_install_media.yaml` rather than `build.sh`, and end in `??` placeholders), and oac-apps PR #344 (open, from 2026-12-03) is already trying to improve them.
 2. **Who holds the BMC password file** and the AWS roles for a builder other than me, and how a new person gets them.
 3. **`verify.sh` or the harness.** Move `verify.sh` with its siblings, wait for the harness, or both.
 4. **The tools' home**: the proposal above, or all in one repo.
