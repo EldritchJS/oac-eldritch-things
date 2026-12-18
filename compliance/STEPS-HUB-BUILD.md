@@ -455,6 +455,15 @@ openshift-install agent wait-for install-complete --dir output/<hub>/work
 stalls at the disk unlock prompt, the runbook's section 9 (disk unlock rows)
 covers the causes, most often no route to Tang or a gateway on the storage VLAN.
 
+If the build host has no `openshift-install` of its own, the builder image has
+`openshift-install-fips`, which can run the same command against the work
+directory (not checked):
+
+```
+podman run --rm -v <the oac-infra checkout>:/work:z hub-image-builder:<release> \
+  openshift-install-fips agent wait-for install-complete --dir /work/hub-images/output/<hub>/work
+```
+
 ### Step 14. Fetch the kubeconfig and run the first checks
 
 **Where:** your shell.
