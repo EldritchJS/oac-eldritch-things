@@ -24,6 +24,7 @@
 # Exit: 0 all passed, 1 one or more FAILed. WARN/SKIP do not fail the run.
 set -uo pipefail
 
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"   # before the cd: -l and --help read this file
 cd "$(dirname "$0")" || exit 2
 
 # Where this script finds its other files. The defaults are the layout it was
@@ -50,9 +51,9 @@ PASS=0; FAIL=0; WARN=0; SKIP=0; ONLY=""; SAVE_BASELINE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -t) ONLY="$2"; shift 2 ;;
-    -l) grep -oE '^run_t[0-9]+\(\)' "$0" | tr -d '()' | sed 's/run_//'; exit 0 ;;
+    -l) grep -oE '^run_t[0-9]+\(\)' "$SELF" | tr -d '()' | sed 's/run_//'; exit 0 ;;
     --save-baseline) SAVE_BASELINE=1; shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$SELF"; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
