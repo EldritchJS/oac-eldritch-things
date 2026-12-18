@@ -54,8 +54,8 @@ with the hub's kubeconfig as well, or they are skipped:
 | ID | Test | Catches |
 |---|---|---|
 | T-01 | FIPS mode on every node | `fips=1`, `fips_enabled=1`, crypto policy `FIPS`. FIPS cannot be enabled post-install, so a failure means drift or a rebuilt node. |
-| T-02 | FIPS *validation* | Reads `fips-cmvp-certificates.md`: WARNs if the running RHCOS differs from the one the record was reviewed against (re-review every upgrade), and compares each node's running OpenSSL FIPS provider version (read via the machine-config-daemon pods) with the certified one. Currently WARNs: the nodes run a post-certification security build. |
-| T-03 | Scan freshness + regression | Suites `DONE`, results < 48h, FAIL counts not above `baseline-fail-counts.txt`. **This is the main hardening regression check.** Also checks directly any control whose scanner rule is disabled as a false positive (today: openshift-apiserver `audit-log-path`, OCPBUGS-126610; on a hosted cluster, read from the hub, see below). |
+| T-02 | FIPS *validation* | Reads `fips-cmvp.txt`: WARNs if the running RHCOS differs from the one the record was reviewed against (re-review every upgrade), and compares each node's running OpenSSL FIPS provider version (read via the machine-config-daemon pods) with the certified one. Currently WARNs: the nodes run a post-certification security build. |
+| T-03 | Scan freshness + regression | Suites `DONE`, results < 48h, FAIL counts not above the baseline file. **This is the main hardening regression check.** Also checks directly any control whose scanner rule is disabled as a false positive (today: openshift-apiserver `audit-log-path`, OCPBUGS-126610; on a hosted cluster, read from the hub, see below). |
 | T-04 | Raw ARF archived | `rawResultStorage.enabled` and bound PVCs — i.e. durable audit evidence actually exists. |
 | T-05 | RHACS healthy | Central + SecuredCluster Available, all pods ready, collector on every node. A hosted cluster's Central is the hub's. |
 | T-06 | GPU container modality | Node advertises `nvidia.com/gpu`, host driver Running. |
@@ -67,7 +67,7 @@ with the hub's kubeconfig as well, or they are skipped:
 | T-15 | Effective TLS | Handshakes against the API server, ingress, OAuth and every kubelet (`../lib/tls-probe.py`). PASS only if TLS 1.3 and TLS 1.2 ECDHE+AES-GCM are accepted and TLS 1.0/1.1, CBC, ChaCha20 and static-RSA are **refused by the server**. A probe that could not be made is a WARN, never a PASS. Config checks cannot see this; only a handshake shows what FIPS actually leaves on offer. |
 | T-16 | File integrity monitoring | The `all-nodes` FileIntegrity is Active, every node's AIDE result is `Succeeded`, and the `file-integrity` alert rule exists. FAIL names the node; an intended change needs a per-node re-init (see `tools/aide-reinit.sh`). Negative-tested with a canary file in `/etc` on a master. |
 | T-17 | No GPU claimed (billing) | GPUs on MOC are billed while claimed. FAILs on any non-terminal pod requesting an `nvidia.com/*` resource (pending included), any Deployment/StatefulSet/DaemonSet/Job/CronJob template requesting one (a template at 0 replicas claims tomorrow), any VM/VMI with a GPU or host device, and any GPU node whose own allocation count is non-zero. `GPU_CLAIM_ALLOW_NS=<regex>` downgrades approved namespaces to WARN; the GPU operator's seconds-long CUDA validator is always a WARN. Logic in `../lib/gpu-claims.py`; negative-tested offline with synthetic objects (no real GPU claimed). |
-| T-18 | Operators claim FIPS support | Every installed operator's CSV must carry `features.operators.openshift.io/fips-compliant=true`, or be listed in `operator-fips-accepted.txt`, which makes it a WARN (a recorded gap needing a decision). Any other unflagged operator FAILs, so a new one cannot slip in. The Compliance Operator's scans do not look at installed operators. Record and decisions: `operator-fips-inventory.md`. Negative-tested by dropping an entry from the list. |
+| T-18 | Operators claim FIPS support | Every installed operator's CSV must carry `features.operators.openshift.io/fips-compliant=true`, or be listed in `operator-fips-accepted.txt`, which makes it a WARN (a recorded gap needing a decision). Any other unflagged operator FAILs, so a new one cannot slip in. The Compliance Operator's scans do not look at installed operators. Negative-tested by dropping an entry from the list. |
 | T-19 | Local disks encrypted (3.13.16) | Every LUKS device on every node is LUKS2 with at least one Tang binding, and no disk or partition holds an unencrypted filesystem (boot and EFI partitions excepted). Skipped on KubeVirt hosted clusters, whose disks are the hypervisor's. |
 | T-20 | OAuth token lifetime (3.1.11) | OAuth access tokens expire within 24 hours, and an inactivity timeout is set. A hub also checks every HostedCluster's `spec.configuration.oauth`; a hosted cluster reads its own from the hub. |
 | T-21 | Clocks synchronised (3.3.7) | chronyd active and `timedatectl` reports NTP synchronised on every node. |
@@ -89,8 +89,8 @@ with the hub's kubeconfig as well, or they are skipped:
 |---|---|---|
 | GPU switch turnaround | `scripts/gpu/gpu-switch-timing.sh` | **Mutating** — unloads/reloads the driver |
 | Hub infrastructure preflight | `oac-infra/scripts/hub-preflight.sh <hub>` | Checks a hub's infrastructure (BUILD.md I2 to I7), not its compliance, and needs AWS access. Read-only; reads secret metadata, never values. |
-| VM networking / storage / migration | `../../scripts/vms/test-vm*.sh` | Creates VMs |
-| GPU-to-VM end-to-end | `../../scripts/vms/gpu/test-gpu-vm.sh` | Creates a GPU VM |
+| VM networking / storage / migration | `../../scripts/vms/test-vm*.sh` (see [README-vms.md](README-vms.md)) | Creates VMs |
+| GPU-to-VM end-to-end | `../../scripts/vms/gpu/test-gpu-vm.sh` (see [README-vms-gpu.md](README-vms-gpu.md)) | Creates a GPU VM |
 
 ## Baseline
 
@@ -181,7 +181,7 @@ Two WARNs are expected on a healthy cluster:
 
 - **T-02** — the nodes run OpenSSL FIPS provider `3.0.7-cda111b5812c30d4`, a
   security build newer than the certified `3.0.7-395c1a240fbfffd8`
-  (`fips-cmvp-certificates.md`). Normal for a current release; it goes in the
+  (`fips-cmvp.txt`). Normal for a current release; it goes in the
   SSP, not the cluster.
 
 T-10 no longer warns: `allowedRegistries` is set (the `platform-hardening`

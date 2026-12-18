@@ -121,14 +121,14 @@ run_t01() {
 # --------------------------------------------------------------- T-02 ------
 run_t02() {
   hdr "T-02  FIPS validation (CMVP 140-3)"
-  info "FIPS *mode* (T-01) is not FIPS *validation*. Record: ./fips-cmvp-certificates.md"
-  local rec=./fips-cmvp-certificates.md reviewed certified img p n v
+  info "FIPS *mode* (T-01) is not FIPS *validation*. Data: $VERIFY_DATA_DIR/fips-cmvp.txt"
+  local rec="$VERIFY_DATA_DIR/fips-cmvp.txt" reviewed certified img p n v
   if [ ! -f "$rec" ]; then
-    warn "No CMVP certificate record ($rec). Document the 140-3 status of the"
-    info "RHEL modules (OpenSSL FIPS provider, kernel crypto API, GnuTLS, libgcrypt)."
+    warn "No CMVP data file ($rec). It holds REVIEWED_RHCOS= and"
+    info "CERTIFIED_OPENSSL_PROVIDER_VERSION= (see the comments in the shipped file)."
     return
   fi
-  ok "CMVP certificate record present"
+  ok "CMVP data file present"
   reviewed=$(sed -n 's/^REVIEWED_RHCOS=//p' "$rec")
   certified=$(sed -n 's/^CERTIFIED_OPENSSL_PROVIDER_VERSION=//p' "$rec")
 
@@ -136,9 +136,9 @@ run_t02() {
   # versions move with RHCOS, so a new one means the record is stale.
   img=$(oc get nodes -o jsonpath='{range .items[*]}{.status.nodeInfo.osImage}{"\n"}{end}' | sort -u)
   if [ "$img" = "$reviewed" ]; then
-    ok "record reviewed against the running RHCOS ($img)"
+    ok "CMVP data reviewed against the running RHCOS ($img)"
   else
-    warn "RHCOS changed since the record was reviewed — re-review it"
+    warn "RHCOS changed since the CMVP data was reviewed — re-check it"
     info "reviewed: $reviewed"; info "running:  $(printf '%s' "$img" | tr '\n' ';')"
   fi
 
@@ -159,7 +159,7 @@ run_t02() {
     ok "OpenSSL FIPS provider is the certified version ($certified) on all nodes"
   else
     warn "OpenSSL FIPS provider is NOT the certified version $certified on:$mismatch"
-    info "See fips-cmvp-certificates.md §1 — validation of the running build in process."
+    info "Update $rec once the running build is validated."
   fi
 }
 
@@ -475,9 +475,8 @@ for img in sys.stdin.read().split():
 # --------------------------------------------------------------- T-11 ------
 run_t11() {
   hdr "T-11  SCC capability exceptions are known"
-  # This check fails purely because of NVIDIA, KubeVirt and OpenShift Pipelines
-  # (PRIVILEGED-WORKLOADS.md #10). Track the set so a
-  # NEW privileged SCC cannot appear unnoticed.
+  # This check fails purely because of NVIDIA, KubeVirt and OpenShift Pipelines.
+  # Track the set so a NEW privileged SCC cannot appear unnoticed.
   local offenders
   offenders=$(oc get scc -o json 2>/dev/null | python3 -c "
 import json,sys,re
@@ -502,7 +501,7 @@ run_t13() {
   hdr "T-13  Storage traffic is encrypted (NFS over TLS)"
   info "No scanner checks this: the Compliance Operator does not inspect CSI"
   info "mount options, so a regression here is invisible to ocp4-moderate."
-  info "800-171 3.13.8 / SC-8. Detail: NFS-TLS.md"
+  info "800-171 3.13.8 / SC-8."
 
   local ns=nfs-tls
 
@@ -858,7 +857,6 @@ PY
 # features.operators.openshift.io/fips-compliant=true, or be listed in
 # operator-fips-accepted.txt (WARN, a recorded gap); anything else FAILs.
 # OLM's own packageserver ships with OpenShift and is skipped.
-# Record and decisions: operator-fips-inventory.md.
 OPERATOR_FIPS_ACCEPTED="${OPERATOR_FIPS_ACCEPTED:-$VERIFY_DATA_DIR/operator-fips-accepted.txt}"
 run_t18() {
   hdr "T-18  Installed operators claim FIPS support"

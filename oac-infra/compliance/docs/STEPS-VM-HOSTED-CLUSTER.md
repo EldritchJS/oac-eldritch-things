@@ -245,7 +245,7 @@ FlashBlade class (NFS over TLS), encrypted at rest by the FlashBlade (CMVP
 encryption the bare-metal clusters have, and there is no entry for it in
 `EXCEPTIONS.md`.** Record it there, or decide it is not needed, before this is
 presented as a compliant cluster. The repo marks CMVP #5000 as **assumed**
-to cover the FlashBlade's controllers (`PLAN.md`, `tests/operator-fips-inventory.md`),
+to cover the FlashBlade's controllers,
 so say so in the entry; at-rest encryption itself is confirmed enabled, AES-256-XTS
 (ops-issues #1742). Not checked: whether the authorizing official has accepted this.
 

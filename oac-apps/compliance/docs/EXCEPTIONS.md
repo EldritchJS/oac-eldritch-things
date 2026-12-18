@@ -13,8 +13,8 @@ Two kinds of entry:
   excuse change in the same commit.
 - **POA&M item:** a gap we have not closed, with the plan or the decision not to.
 
-The generated sections below are rebuilt by `tests/exceptions-register.py`.
-Run it after changing any source. The POA&M table is written by hand.
+Everything below is written by hand: change an entry in the same commit as
+the thing it describes.
 
 ## POA&M items
 
@@ -23,24 +23,23 @@ here, so confirm before quoting it in the SSP.
 
 | Item | Control area | Recorded in | Plan or decision | Issue |
 | --- | --- | --- | --- | --- |
-| Operators run with a cluster-wide `*` ClusterRole: `portworx-operator` (Pure) and `rhacs-operator` (Red Hat) | AC-6 | PRIVILEGED-WORKLOADS.md entries 8 and 9 | Accepted as vendor design. Compensating: egress limited to the API and DNS, only cluster-admins can change their deployments, ACS watches them. Ask Pure for a least-privilege role and re-check both at upgrades | [#769](https://github.com/CCI-MOC/MOC-issues/issues/769) |
+| Operators run with a cluster-wide `*` ClusterRole: `portworx-operator` (Pure) and `rhacs-operator` (Red Hat) | AC-6 | This row | Accepted as vendor design. Compensating: egress limited to the API and DNS, only cluster-admins can change their deployments, ACS watches them. Ask Pure for a least-privilege role and re-check both at upgrades | [#769](https://github.com/CCI-MOC/MOC-issues/issues/769) |
 | Shared `kubeadmin` login still exists | AC-2, IA-2 | The issue | Known gap, decided 2026-10-26. Needs SSO cluster-admin groups first (the `cluster-admins` chart) | [#755](https://github.com/CCI-MOC/MOC-issues/issues/755) |
 | Default-deny NetworkPolicies missing in operator-managed namespaces | SC-7 | [tests/networkpolicy-default-deny-accepted.txt](../tests/networkpolicy-default-deny-accepted.txt), HUB-AND-CLUSTER-RUNBOOK.md (`oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`) 4.14 | Ingress being closed namespace by namespace (oac-apps #308); egress not yet measured | [#756](https://github.com/CCI-MOC/MOC-issues/issues/756) |
 | No cluster-wide egress proxy (`cluster-wide-proxy-set`) | SC-7 | HUB-AND-CLUSTER-RUNBOOK.md (`oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`) | None planned | [#771](https://github.com/CCI-MOC/MOC-issues/issues/771) |
 | etcd encryption on hubs built before it was enabled at install | SC-28 | HUB-AND-CLUSTER-RUNBOOK.md (`oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`) | Decided 2026-10-24: enable at install on replacement hubs, where etcd starts empty | |
-| Operators without a vendor FIPS flag, kept by decision | SC-13 | [tests/operator-fips-accepted.txt](../tests/operator-fips-accepted.txt), tests/operator-fips-compliant-dev-2026-12-10.md | One decision and one POA&M item per operator; unflagged and undecided fails T-18 | [#746](https://github.com/CCI-MOC/MOC-issues/issues/746) [#747](https://github.com/CCI-MOC/MOC-issues/issues/747) |
-| FlashBlade crypto in transit and PX-CSI FIPS depend on the vendor | SC-8, SC-13 | tests/operator-fips-inventory.md, tests/fips-cmvp-certificates.md | Vendor-dependent gap; the POA&M treats the in-transit path as having no certified module | [#743](https://github.com/CCI-MOC/MOC-issues/issues/743) |
-| Switch firmware not covered by a certificate | SC-13 | tests/fips-cmvp-certificates.md | Switches carry no CUI at rest; record as POA&M | |
-| File integrity (AIDE) not deployed on hosted workers | SI-7 | OPERATIONS.md | Waiting on RFE-8168; deploying now would be an SSP workaround | [#773](https://github.com/CCI-MOC/MOC-issues/issues/773) |
+| Operators without a vendor FIPS flag, kept by decision | SC-13 | [tests/operator-fips-accepted.txt](../tests/operator-fips-accepted.txt) | One decision and one POA&M item per operator; unflagged and undecided fails T-18 | [#746](https://github.com/CCI-MOC/MOC-issues/issues/746) [#747](https://github.com/CCI-MOC/MOC-issues/issues/747) |
+| FlashBlade crypto in transit and PX-CSI FIPS depend on the vendor | SC-8, SC-13 | [tests/operator-fips-accepted.txt](../tests/operator-fips-accepted.txt), [tests/fips-cmvp.txt](../tests/fips-cmvp.txt) | Vendor-dependent gap; the POA&M treats the in-transit path as having no certified module | [#743](https://github.com/CCI-MOC/MOC-issues/issues/743) |
+| Switch firmware not covered by a certificate | SC-13 | This row | Switches carry no CUI at rest; record as POA&M | |
+| File integrity (AIDE) not deployed on hosted workers | SI-7 | The issue | Waiting on RFE-8168; deploying now would be an SSP workaround | [#773](https://github.com/CCI-MOC/MOC-issues/issues/773) |
 | `openshift-api-server-audit-log-path` rule disabled | AU-9, CM-6 | tailored profiles, below | Scanner bug OCPBUGS-126610. Fixed in upstream content 2026-09-26, but the content shipped on the compliant-dev hub on 2026-12-10 still fails it; re-enable when a content image with the fix ships. `verify.sh` T-03 checks the real path meanwhile | [#770](https://github.com/CCI-MOC/MOC-issues/issues/770) |
-| RHTPA server is not a FIPS build | SC-13 | RHADS-PLAN.md | Ask Red Hat; POA&M, or leave it out until fixed | [#744](https://github.com/CCI-MOC/MOC-issues/issues/744) |
+| RHTPA server is not a FIPS build | SC-13 | The issue | Ask Red Hat; POA&M, or leave it out until fixed | [#744](https://github.com/CCI-MOC/MOC-issues/issues/744) |
 | Five Deployments on compliant-dev-workload0 without CPU and memory requests and limits (`ocp4-moderate-resource-requests-limits-in-deployment`): `rekor-redis` and `trillian-db` (RHTAS), `authorino` and `kuadrant-console-plugin` (Kuadrant), `echo` (the Connectivity Link test app) | SC-6, CM-6 | [#882](https://github.com/CCI-MOC/MOC-issues/issues/882) | The other six RHTAS Deployments get limits from CCI-MOC/oac-apps#415. The Securesign CRD has no field for Rekor's Redis or Trillian's MySQL, and Authorino and the console plugin take no resources through their custom resources, so the operators would revert a hand edit. `echo` is a hand-applied test app that is not in git: bring it into the connectivity-link chart or remove it. The hub fails the same rule for its own Deployments and has not been examined | [#882](https://github.com/CCI-MOC/MOC-issues/issues/882) |
 | The ACS operator's `SecuredCluster` and `Central` can be written from any namespace with `edit` or `admin` (RHSB-2026-022, CVE-2026-127925): under OLMv0 the operator's roles aggregate into those roles, and a SecuredCluster gets the sensor account cluster-wide roles. The `pipeline` account can create one. From operator 5.0.2 the same aggregation makes the operator taint every new SecuredCluster (`Tainted=True`, `UnsafeRBAC`) | AC-6, CM-5 | [oac-apps #421](https://github.com/CCI-MOC/oac-apps/pull/421) (admission policy), [MOC-issues #937](https://github.com/CCI-MOC/MOC-issues/issues/937) (parked: OLMConfig, OpenShift 5.0 only), HUB-AND-CLUSTER-RUNBOOK.md (`oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`) 4.11a, [tests/verify.sh](../tests/verify.sh) T-34 and T-35 | Write path closed by the admission policy on all five clusters (2026-12-14; T-34 passes on the two dev clusters). The roles stay open on OpenShift 4.22: its OLMConfig has no `roleAggregation` field (4.22.22, 4.22.24 and 4.22.25 checked), and OLM restores hand-removed aggregation labels within about three minutes. So a new SecuredCluster on 4.22 needs the labels stripped just before it is created (4.11a); done on the SE staging cluster 2026-12-14. Open until an OpenShift 4.22 release carries the field and the 4.22 clusters can use an OLMConfig `roleAggregation` setting. OpenShift 5.0 is not a target, so the chart support for it (oac-apps #422, closed, proven on the andalusia test cluster) is parked in MOC-issues #937. Red Hat named no fixed version as of 2026-12-14 | |
-| Separation of duties for exceptions and approvals | AC-5 | OPERATIONS.md, PATCHING.md 4 | Needs real user accounts, not shared admin ones | |
+| Separation of duties for exceptions and approvals | AC-5 | This row | Needs real user accounts, not shared admin ones | |
 
-## Generated from the sources
+## Tailored profiles, accepted lists and privileged workloads
 
-<!-- GENERATED:BEGIN -->
 ### Compliance Operator rules disabled or tuned in tailored profiles
 
 Source: `values/<cluster>/{local-cluster,hosted-clusters}/compliance-operator.yaml` in oac-apps. Rules are grouped by rationale; the same rationale on several profiles is one row.
@@ -68,7 +67,7 @@ Source: `values/<cluster>/{local-cluster,hosted-clusters}/compliance-operator.ya
 | Kind | Rules or variables | Why |
 | --- | --- | --- |
 | disabled | `openshift-api-server-audit-log-path` | Scanner false positive, OCPBUGS-126610: the content checks the kube-apiserver ConfigMap for the openshift-apiserver path. The real openshift-apiserver audit-log-path is set (/var/log/openshift-apiserver/audit.log, checked 2026-10-19) and is verified directly by tests/verify.sh T-03. Re-enable when fixed content ships. |
-| variable | `sccs-with-allowed-capabilities-regex` | The stock list of SCCs allowed to grant capabilities, plus pipelines-scc. OpenShift Pipelines' operator creates and reconciles pipelines-scc, a copy of anyuid plus SETFCAP for its image-build tasks, bound to the pipeline ServiceAccount in each namespace; it is not privileged and has no host access, and its operator would revert an edit (recorded in PRIVILEGED-WORKLOADS.md #10; tests/verify.sh T-1… |
+| variable | `sccs-with-allowed-capabilities-regex` | The stock list of SCCs allowed to grant capabilities, plus pipelines-scc. OpenShift Pipelines' operator creates and reconciles pipelines-scc, a copy of anyuid plus SETFCAP for its image-build tasks, bound to the pipeline ServiceAccount in each namespace; it is not privileged and has no host access, and its operator would revert an edit (tests/verify.sh T-1… |
 | disabled | `audit-log-forwarding-uses-tls` | Scanner false positive: the rule lists the url of each ClusterLogForwarder output and fails when none is https or tls. The hub's only output (openshift-logging/audit) is of type lokiStack, which has no url field: it sends to the LokiStack gateway in the cluster over https, verifying the gateway with the service CA (checked 2026-10-23). audit-log-forwarding-enabled passes. |
 | disabled | `default-ingress-ca-replaced` | The rule takes a trusted CA bundle in proxy/cluster (spec.trustedCA) as the sign that the default ingress certificate was replaced. The hub replaces it with a Let's Encrypt wildcard certificate (cluster-certificates, cert-manager DNS-01, oac-apps #184), which chains to a public root already in the system trust, so no custom bundle is needed. Setting one only to satisfy the rule would restart every operator that cons… |
 | disabled | `route-ip-whitelist` | The rule wants an IP allowlist annotation on every route. The hub's ingress is instead limited by the network: its names (console, API, apps routes) resolve to private addresses, also through public DNS (8.8.8.8 and 1.1.1.1, checked 2026-10-26), so it is not reachable from the internet. Not verified: which networks inside MOC can route to the ingress address. This tailoring assumes only the VPN and the hub's own clu… |
@@ -116,7 +115,7 @@ Each entry is `name reason`; open the file for the reasons.
 
 ### Privileged workloads
 
-10 documented in PRIVILEGED-WORKLOADS.md, each with its compensating controls:
+10 privileged workloads are accepted:
 
 - `nfs-tls/tlshd` (DaemonSet) (us): privileged, hostNetwork
 - `nfs-tls` image builds (us): privileged build pods (buildah)
@@ -128,5 +127,3 @@ Each entry is `name reason`; open the file for the reasons.
 - `portworx-operator` ServiceAccount (Pure/Portworx): **cluster-wide `*` on every resource**
 - `rhacs-operator-controller-manager` ServiceAccount (Red Hat (ACS)): **cluster-wide `*` on every resource**
 - OpenShift Pipelines `pipeline` ServiceAccount (every namespace) (Red Hat): SCC `pipelines-scc`: root (`RunAsAny`), capability `SETFCAP`
-
-<!-- GENERATED:END -->

@@ -9,8 +9,7 @@ here has been run by me; "exists" means the file is in the repo.*
 The build procedure that uses these tools is [BUILD-WITH-AUTOMATION.md](BUILD-WITH-AUTOMATION.md).
 
 The aim is to try the first items on the dev rebuild, once the naming
-convention settles (the se-dev rename is parked; see
-SE-DEV-RENAME-PLAN.md).
+convention settles (the se-dev rename is parked).
 
 ## 0. What already exists, and the runbook does not say
 

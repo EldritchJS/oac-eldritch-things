@@ -2,24 +2,20 @@
 
 *Method, 2026-10-14, updated with lessons from the first test hub and its
 hosted cluster through 2026-10-27. Steps that depend on an unfinished
-experiment are marked **to verify** with the experiment number from
-HUB-SPOKE.md §7.*
+experiment are marked **to verify** with the experiment number.*
 
 This is the why behind each step. For the steps in order, with who acts
 and an example PR for each, see
 [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md), the one procedure for a hub and
 its clusters.
 
-The method adds steps to OAC's own procedures. It does not replace them.
-Each part names the upstream document it builds on:
-
-- `oac-apps/docs/infra-cluster-deployment.md` (hub)
-- `oac-apps/docs/workload-cluster-deployment.md` (workload cluster)
+The method adds steps to OAC's own procedures for a hub and a workload
+cluster. It does not replace them.
 
 Everything not listed here (VLANs, firewall, internal DNS, Keycloak client,
-Pure realm, Route 53) is done as those documents say.
+Pure realm, Route 53) is done as for any hub.
 
-The rules behind it (HUB-SPOKE.md §2):
+The rules behind it:
 
 - Compliance is a property of the hub.
 - A compliant hub carries only compliant workload clusters.
@@ -28,10 +24,8 @@ The rules behind it (HUB-SPOKE.md §2):
 So the hub is built first, and a workload cluster on it is compliant because
 of the hub-wide settings, not because of anything in its own files.
 
-The file examples are in
-oac-apps/examples/compliant-hub/, and
-the charts are on the fork's `compliance-charts` branch
-(oac-apps/README.md).
+The hub's files are modelled on compliant-dev-infra's in oac-apps
+(`hosted-clusters/compliant-dev-infra/` and `values/compliant-dev-infra/`).
 
 ---
 
@@ -41,7 +35,7 @@ These are not cluster steps, but the build cannot start without them.
 
 | # | Needed | Why | Owner |
 |---|---|---|---|
-| P1 | The compliance charts merged into the repo the hub's ArgoCD reads (`CCI-MOC/oac-apps` `main`, or a separate repo; HUB-SPOKE.md §9) | The ApplicationSets point at `main`. The hosted-cluster changes (`hosted-cluster-nodepool-config`) are needed too | oac-apps maintainers |
+| P1 | The compliance charts merged into the repo the hub's ArgoCD reads (`CCI-MOC/oac-apps` `main`, or a separate repo) | The ApplicationSets point at `main`. The hosted-cluster changes (`hosted-cluster-nodepool-config`) are needed too | oac-apps maintainers |
 | P2 | Branch protection and required review on that repo's `main` | Whoever can merge can change the compliant hub (CM-3/CM-5, 3.4.3/3.4.5) | oac-apps maintainers |
 | P3 | A decision on how the hub's API audit settings are delivered (`patches/0001`, `cluster-certificates`) | Otherwise ArgoCD resets the audit profile to `Default`. On the first test hub, `platform-hardening` `apiServerAudit` sets it, and `cluster-certificates` leaves the APIServer alone (`certificates.api` off). A hub that turns on the API certificate needs another way | oac-apps maintainers |
 | P4 | Which workloads hold CUI or ePHI, and so which hub is compliant | Decides whether this hub is needed at all | Compliance office |
@@ -112,7 +106,7 @@ class at all:
   cannot be disabled. This is set once per FlashBlade, not per hub, so it
   affects every tenant on those interfaces; it is a FlashBlade admin step.
   FIPS-mode nodes never offer ChaCha20, so this is extra protection, not a
-  fix (tests/operator-fips-inventory.md).
+  fix.
 - Re-running the realm playbook makes a new certificate. Update
   `cluster/<hub>/nfs-tls-ca` when that happens, or every mount fails.
 - **The realm certificate must be marked as a CA.** The FlashBlade's own
@@ -160,7 +154,7 @@ the preflight passes, re-sync `hub-portworx` by hand.
 
 ## Part 1: the compliant hub
 
-Upstream: `infra-cluster-deployment.md`. Hub name below: `<hub>`.
+Hub name below: `<hub>`.
 
 ### 1. Hardware
 
@@ -168,7 +162,7 @@ Upstream: `infra-cluster-deployment.md`. Hub name below: `<hub>`.
    earlier use (800-171 3.8.3). Do not take nodes from a non-compliant hub's
    pool without that step.
 2. Put the hub on the management network, VPN-only. Do not expose the hub
-   API publicly (HUB-SPOKE.md §3).
+   API publicly.
 3. Networking, firewall and `open-accelerator-infra` inventory: as upstream.
 4. **A standard layout: three dedicated control-plane nodes, plus workers.**
    Not compact. A drain then moves workloads onto workers, never onto the
@@ -261,19 +255,19 @@ here); to skip that, terminate the operation.
 ### 4. The hub's oac-apps PR
 
 This is one PR to the repo, with the hub's usual files plus the compliance
-files. Copy them from `examples/compliant-hub/` and replace `oac-dev-infra`
-with `<hub>`:
+files. Copy them from compliant-dev-infra's and replace its name with
+`<hub>`:
 
-| Example file | Goes to | Fill in |
+| Copy | Goes to | Fill in |
 |---|---|---|
-| `apps-compliance.yaml` | `apps/<hub>/compliance.yaml` | Hub name in the value file paths |
-| `hosted-clusters-values.yaml` | merged into `hosted-clusters/<hub>/values.yaml` | Registry allowlist (P6) |
-| `values.yaml`, one section per `# file:` line | `values/<hub>/...` | Notice text (P5), Central endpoint, etcd-backup image digest, StorageClass, audit settings (P3) |
+| `hosted-clusters/compliant-dev-infra/compliance.yaml` | `hosted-clusters/<hub>/compliance.yaml` | Nothing: the chart defaults are enough. The file is the marker that makes the hub compliant |
+| The registry allowlist in `hosted-clusters/compliant-dev-infra/values.yaml` | `hosted-clusters/<hub>/values.yaml` | The allowlist (P6) |
+| `values/compliant-dev-infra/local-cluster/*.yaml` | `values/<hub>/local-cluster/` | Notice text (P5), Central endpoint, etcd-backup image digest, StorageClass, audit settings (P3) |
 
 Also set:
 
 - **`compliance-hub-policy`:** this is a new hub with no hosted clusters
-  yet, so leave the chart default (`Deny`). Do not copy the example's
+  yet, so leave the chart default (`Deny`). Do not copy a sibling's
   `[Warn, Audit]` line; that line is for a hub that already has clusters.
 - **`nfs-tls`:** the `tlshd` image digest and the CA (an `externalSecret`
   from `cluster/<hub>/nfs-tls-ca`), with `storageClass.enabled: false`: the
@@ -288,7 +282,7 @@ Also set:
   hosted clusters' audit forwarders then need
   `forwarder.remote.hubIngressCA: false`.
 - **`namespace-guardrails`:** the hub's own namespaces. Start from what
-  HyperShift creates in its control-plane namespaces (HUB-SPOKE.md §6).
+  HyperShift creates in its control-plane namespaces.
 - **Log forwarding:** to B1 when it exists (P9). Until then, the
   `audit-logging` chart keeps audit logs on the hub for 90 days: a
   LokiStack on a COSI bucket (I8), and a forwarder for the hub's own audit
@@ -388,7 +382,7 @@ from a cluster that had them applied, so the hub should start close to clean. Th
 2. Archive the first clean scan results (raw ARF) and the exceptions list.
    That is the hub's baseline evidence. Record a decision for each operator
    that T-18 reports without a FIPS claim; the compliance scans do not look
-   at operators (tests/operator-fips-inventory.md).
+   at operators.
 3. Check the admission policies are in place:
 
 ```
@@ -610,8 +604,7 @@ Then archive this cluster's first scan results as its baseline evidence.
 
 ### 5. Afterwards
 
-- **Failures after the build** are handled as HUB-SPOKE.md §5 ("What is
-  automatic and what is not") describes:
+- **Failures after the build** are handled like this:
   - drift is reverted without anyone acting;
   - anything else becomes a reviewed PR.
 

@@ -1,0 +1,13 @@
+# What T-02 compares the nodes with. Two KEY=value lines.
+#
+# REVIEWED_RHCOS: the RHCOS the certificate status was last checked against.
+# Module versions move with RHCOS, so T-02 WARNs when the nodes run another
+# one: re-check the status, then update this line.
+# CERTIFIED_OPENSSL_PROVIDER_VERSION: the OpenSSL FIPS provider module
+# version that has a CMVP certificate (Red Hat's FIPS status page and the
+# NIST CMVP list name it). T-02 WARNs when a node runs a different build.
+#
+# Re-check after every upgrade. FIPS mode (T-01) is not FIPS validation, and
+# validation lags a release by a year or more; the SSP must say which.
+REVIEWED_RHCOS=Red Hat Enterprise Linux CoreOS 9.8.20260908-0 (Plow)
+CERTIFIED_OPENSSL_PROVIDER_VERSION=3.0.7-395c1a240fbfffd8

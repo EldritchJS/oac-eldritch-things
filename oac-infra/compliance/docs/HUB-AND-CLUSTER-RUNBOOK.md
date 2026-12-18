@@ -11,8 +11,7 @@ long-lived pieces a rebuild keeps: DNS zones, the FlashBlade realm, AWS
 roles, the Keycloak client and the oac-apps values. It also covers what
 happens after the build: rebuilding a hosted cluster under its own name
 (6.7), the known failures (9), break-glass access (11) and replacing a
-worker (13). The file was called `NEW-HUB-RUNBOOK.md` until 2026-12-15;
-that name is kept as a link to this one, so old references still work.
+worker (13).
 
 Compliance itself is no longer a procedure. Since 2026-11-24 every
 compliance component is on CCI-MOC/oac-apps main, switched on by one
@@ -38,8 +37,8 @@ today, `-infra` means the hub, not an infrastructure cluster.**
 
 Two things that follow:
 
-- **`-infra` is the hub, on the clusters that have it.** oac-apps'
-  `infra-cluster-deployment.md` means the hub, not an infrastructure
+- **`-infra` is the hub, on the clusters that have it.** The name
+  means the hub, not an infrastructure
   cluster in Red Hat's sense. New hubs are named `*-hub` instead
   (#801, 2026-11-30), so this collision is a fact about the
   existing names rather than a rule to keep following. `compliant-dev-infra`
@@ -823,10 +822,6 @@ accepted.
 | `kubeadmin-removed` (also CIS) | **Known gap.** The kubeadmin login is a shared account, so the audit log cannot tell who used it (AC-2, IA-2). Removing it safely needs an SSO cluster-admin group first, and a break-glass path for when SSO is down: §11.4 has the order, §11.2 the credential |
 | `configure-network-policies-namespaces` (also CIS) | **TBD for production.** Counted on this hub 2026-11-27: of 36 in-scope namespaces, 10 were already closed and 26 were not. Eight hold no pods, so a default-deny costs nothing; two are HyperShift control-plane namespaces that HyperShift reconciles; the rest need their traffic measured, and a wrong egress rule cuts off a hub component. Measure with ACS, not by guessing, and read §12 first: its generator produces **ingress only**, so egress comes from the flow data by hand. As of 2026-11-30 the eight pod-free namespaces and the ingress half of twelve more are closed (oac-apps #306, #308); the rule stays accepted because T-25 wants both directions and egress is unwritten |
 | `cluster-wide-proxy-set` | **POA&M.** None planned |
-
-Rules that used to fail and are now fixed by the charts are listed in
-compliant-dev-infra/RUNBOOK.md; if one
-reappears, that table says what closed it.
 
 **`verify.sh` T-25 looks at the same ground from the other side.** The
 scan rule asks whether a namespace has any NetworkPolicy; T-25 asks
@@ -1726,7 +1721,7 @@ compliant-dev-infra (checked 2026-12-15).
 **Decision (2026-12-16).** Hubs and other self-managed clusters follow KB
 7144361 to invalidate the initial admin credential. Hosted clusters are a
 documented exception: the shared kubeconfig stays, and the control is custody
-plus detection, below and in `MONITORING-PLAN.md`. The KB has not been
+plus detection, below. The KB has not been
 rehearsed (no disposable self-managed cluster), so it is tried on a test
 cluster before any hub.
 
@@ -1735,8 +1730,7 @@ Secrets Manager so that it is available when a cluster is being set up
 (hosted clusters: `cluster/<hub>/hostedcluster/<name>/kubeadmin`, which also
 holds the etcd encryption key and the kubeadmin password in the same
 object). While the copies are kept, reads of them need detection like the
-Loki alerts on the clusters do. That is not built yet; the plan is in
-`MONITORING-PLAN.md` §4b.
+Loki alerts on the clusters do. That is not built yet.
 
 **Hosted clusters: the KB does not apply, and the shared kubeconfig cannot
 be invalidated.** A hosted cluster has none of those objects. Its admin
@@ -2084,7 +2078,7 @@ BMC's `HostName` and serial first and refuses unless they are the node you
 named (`--serial` on a Lenovo XCC, whose HostName is `XCC-<type>-<serial>`; `--node`
 on a BMC that reports the node's name). The
 password comes from `BMC_PASS` or `--pass-file`/`--pass-line`, never the
-command line, and `~/bmcpw.txt`-style `label: password` lines work. `status` was run
+command line, and `label: password` lines work. `status` was run
 on a real XCC (compliant-dev spare <spare-node-2>: On, Health OK). The set, clear and
 power-off actions have been tried only against a fake Redfish.
 
@@ -2277,7 +2271,7 @@ they last changed on 2026-12-03, after the worker replacement.
 - **TODO:** NetworkPolicies for the hub's namespaces, for production
   (4.14).
 - **TODO:** a decision on each operator without a FIPS claim; a hub runs
-  several (tests/operator-fips-inventory.md).
+  several.
 - **TODO:** a walk-through by someone who has not built a hub before, and
   fixes for whatever is unclear.
 - **Open, andalusia (2026-12-15):** `verify.sh` T-27 fails for

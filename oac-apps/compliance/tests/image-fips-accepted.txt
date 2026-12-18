@@ -3,8 +3,7 @@
 # as docker.io/), then a reason. T-31, T-32 and T-33 read it.
 #   "ok: ..."  a recorded decision that needs no follow-up (counted as a PASS)
 #   anything else is a gap and WARNs; an image or registry with no line FAILs.
-# Each gap needs a decision and, if kept, a POA&M item: see
-# operator-fips-inventory.md.
+# Each gap needs a decision and, if kept, a POA&M item.
 docker.io/portworx                         vendor gap: upstream Go, not CGO_ENABLED (px-pure-csi-driver, -attacher); Pure's FIPS PX-CSI is 1H2027
 registry.k8s.io/sig-storage                gap: upstream CSI sidecars, not CGO_ENABLED; Red Hat's ose-csi-* are FIPS builds but Portworx's chart deploys these; ask Pure
 ghcr.io/cci-moc                            ok: MOC's own FIPS builds on UBI (pure-cosi, cosi-sidecar, cosi-controller, tlshd); check-payload passes (pure-cosi images/README)

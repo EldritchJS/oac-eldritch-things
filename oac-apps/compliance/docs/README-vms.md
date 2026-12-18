@@ -5,7 +5,7 @@ Test suites for OpenShift Virtualization:
 - **Networking** (`test-vm.sh`, `net-test-vm.yaml`) — a CirrOS VM on an ephemeral `containerDisk`, checking egress and inbound reachability.
 - **Persistent storage** (`test-vm-storage.sh`) — a Fedora VM on a CDI-provisioned PVC, checking that guest data survives a stop/start.
 - **Live migration** (`test-vm-migration.sh`) — the same VM moved between nodes while running, checking that the guest never reboots.
-- **GPU passthrough** ([`gpu/`](../../scripts/vms/gpu/)) — handing a VM a physical H100, and measuring what it costs to move a node between serving containers and serving VMs. Separate directory because it is largely admin work and because a GPU VM behaves differently from everything above: it cannot live migrate.
+- **GPU passthrough** ([`gpu/`](../../scripts/vms/gpu/), described in [README-vms-gpu.md](README-vms-gpu.md)) — handing a VM a physical H100, and measuring what it costs to move a node between serving containers and serving VMs. Separate directory because it is largely admin work and because a GPU VM behaves differently from everything above: it cannot live migrate.
 
 ## Prerequisites
 
