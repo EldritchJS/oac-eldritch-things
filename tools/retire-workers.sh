@@ -80,7 +80,10 @@ for n in "${NODES[@]}"; do
   note "$n runs $pods pod(s) that a drain would evict"
   oc get pods -A --field-selector spec.nodeName="$n" --no-headers 2>/dev/null | grep -q 'loki-ingester' && note "$n has a Loki ingester: terminationGracePeriodSeconds 600, so a drain waits and MCO logs 'Drain failed' every minute (13.7 step 2)"
 done
-bad_mcp=$(oc get mcp -o json 2>/dev/null | jq -r '.items[]|select([.status.conditions[]|select(.type=="Updating").status][0]=="True" or [.status.conditions[]|select(.type=="Degraded").status][0]=="True")|.metadata.name')
+# A pool is rolling a config when fewer machines are updated than exist. Not
+# when Updating is True alone: a cordoned node is not ready, so the pool reports
+# Updating while this script's own cordon step is in effect (seen 2026-12-18).
+bad_mcp=$(oc get mcp -o json 2>/dev/null | jq -r '.items[]|select(.status.updatedMachineCount < .status.machineCount or [.status.conditions[]|select(.type=="Degraded").status][0]=="True")|.metadata.name')
 [ -n "$bad_mcp" ] && bad "MachineConfigPool(s) not settled: $(echo $bad_mcp)"
 notready=$(echo "$NODES_JSON" | jq -r '.items[]|select([.status.conditions[]|select(.type=="Ready").status][0]!="True")|.metadata.name' | while read -r n; do is_out "$n" || echo "$n"; done)
 [ -n "$notready" ] && bad "a node that is staying is NotReady: $(echo $notready)"
