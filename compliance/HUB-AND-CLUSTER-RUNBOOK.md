@@ -680,6 +680,10 @@ up yet (MOC-issues #830).
 
 ### 4.11a A new SecuredCluster is refused as tainted (RHSB-2026-022)
 
+`bootstrap/setup-acs.sh` in oac-apps (#454) does this workaround, deletes a
+tainted SecuredCluster and applies the init bundle (4.11). It is not yet
+run on a real cluster; the commands below are what it does.
+
 Do this **before** the SecuredCluster is created, here and for every cluster
 that joins the hub later. Under OLMv0 the ACS operator's `SecuredCluster` and
 `Central` roles aggregate into the default `edit` and `admin` ClusterRoles, so

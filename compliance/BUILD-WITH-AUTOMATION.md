@@ -12,17 +12,10 @@ What is built, and what has been run for real, is in
 
 ## Assumes
 
-This describes the build **once this is merged**. Until it is, the step
-marked "needs" is by hand.
-
-| Needs | Replaces |
-|---|---|
-| oac-apps [#454](https://github.com/CCI-MOC/oac-apps/pull/454), `bootstrap/setup-acs.sh` | The ACS init bundle and the taint workaround, by hand (A11, B6) |
-
-Everything else named here is already merged. Not automated, and not planned
-to be (RUNBOOK-AUTOMATION.md, "Kept manual"): the OIDC key upload, the other
-teams' requests (DNS, FlashBlade realm, Keycloak clients, moc-aws roles),
-`Retain` on the etcd-backup volume, and removing kubeadmin.
+Everything named here is merged (as of 2026-12-18). Not automated, and not
+planned to be (RUNBOOK-AUTOMATION.md, "Kept manual"): the OIDC key upload,
+the other teams' requests (DNS, FlashBlade realm, Keycloak clients, moc-aws
+roles), `Retain` on the etcd-backup volume, and removing kubeadmin.
 
 Tools used (this repo's `tools/` unless noted):
 `bmc-node.sh`, `approve-node-csrs.sh`, `retire-workers.sh`,
@@ -44,7 +37,7 @@ image; in oac-apps `bootstrap/` and `scripts/`.
 | A8 | The hub's values and the compliance marker, one oac-apps PR | **By hand** (4.6, 4.10): copy compliant-dev-infra's, change names and networks. Run `tools/oac-apps-precheck.sh` before pushing |
 | A9 | Bootstrap Argo | **Automated.** `bootstrap/setup-gitops.sh`, then `helm template bootstrap ./bootstrap --set hubName=<hub> \| oc apply -f -` (4.7) |
 | A10 | Storage is TLS only, before any volume | **Automated check.** `compliance/tests/hub-preflight.sh <hub>`, every check PASS (4.8) |
-| A11 | ACS: init bundle, taint workaround, SecuredCluster | **Automated** once #454 is merged: `HUB_KUBECONFIG=$HUB KUBECONFIG=$HUB CLUSTER_NAME=<hub> bootstrap/setup-acs.sh`. Otherwise by hand, 4.11 and 4.11a |
+| A11 | ACS: init bundle, taint workaround, SecuredCluster | **Automated:** `HUB_KUBECONFIG=$HUB KUBECONFIG=$HUB CLUSTER_NAME=<hub> bootstrap/setup-acs.sh`. Otherwise by hand, 4.11 and 4.11a |
 | A12 | Record the etcd backup volume outside the hub | **By hand**, on purpose (4.12): `Retain` on the PV and the FlashBlade volume name into Secrets Manager |
 | A13 | Node hardening roll, then AIDE | **By hand** to pause, merge and unpause the pools (4.10). Then **automated:** `tools/aide-reinit.sh` (plan), `--apply` after you have read what changed. One node at a time |
 | A14 | Scan, verify, archive the baseline | **Automated checks.** Rescan, then `compliance/tests/verify.sh`. Archive the first results (4.14) |
@@ -61,7 +54,7 @@ Only after the hub passes `verify.sh` (runbook 5).
 | B4 | Wipe, with a record | **Automated**, as A2. Replaces the by-hand `wipefs` loop in 6.2 |
 | B5 | Approve and label the Agents | **Automated, unproven:** `infra/update-agents.yaml` in oac-infra (matches by BMC address). `--check` matched all four workload0 hosts; never run for real. Otherwise by hand, 6.2 |
 | B6 | Merge the `hosted-clusters` entry; get the admin kubeconfig | **By hand** (6.3). Then check the new worker: default route, `br-storage`, nameserver |
-| B7 | Compliance values, ACS, audit forwarding | Values and audit forwarding **by hand** (6.5). ACS **automated** with #454: `HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 CLUSTER_NAME=<cluster> bootstrap/setup-acs.sh` |
+| B7 | Compliance values, ACS, audit forwarding | Values and audit forwarding **by hand** (6.5). ACS **automated:** `HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 CLUSTER_NAME=<cluster> bootstrap/setup-acs.sh` |
 | B8 | Scan and verify | **Automated checks.** `HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 compliance/tests/verify.sh` (6.6). Expect the two known rules |
 
 If a fix is fighting Argo CD self-heal, `scripts/pause-app-sync.sh <app>` and
@@ -97,5 +90,5 @@ which only a brand-new cluster can test.
 
 "Automated" means the tool exists, not that it has run for real. The
 "Done" and "not proven" tables in RUNBOOK-AUTOMATION.md say which. Today the
-steps with no real run behind them are B5 (`update-agents.yaml`), the
-`--apply` of C3 (its plan has run) and the USBGuard result of A4, which only a rebuild shows.
+steps with no real run behind them are A11 and B7 (`setup-acs.sh`), B5
+(`update-agents.yaml`), the `--apply` of C3 (its plan has run) and the USBGuard result of A4, which only a rebuild shows.

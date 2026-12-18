@@ -130,8 +130,8 @@ it exists, the harness.
 
 ## 6. Status, 2026-12-18
 
-Four groups: **done**, **built but not proven on the real thing**, **in
-review** (not merged, so not usable yet), and **not built or kept manual**.
+Three groups: **done**, **built and merged but not proven on the real
+thing**, and **not built or kept manual**. Nothing is waiting in review.
 PR numbers are in oac-apps, oac-infra or this repo's `tools/` as stated.
 
 ### Done: merged, and run on real clusters or hardware
@@ -154,13 +154,8 @@ PR numbers are in oac-apps, oac-infra or this repo's `tools/` as stated.
 |---|---|
 | USBGuard in the install manifests (section 2), oac-infra [#66](https://github.com/CCI-MOC/oac-infra/pull/66) | A test media build puts both MachineConfigs in the installer's state. Not shown: that USBGuard ends up enabled on a freshly installed hub. Only the rebuild shows it |
 | `update-agents.yaml` for workers (section 3), oac-infra [#67](https://github.com/CCI-MOC/oac-infra/pull/67) | `--check` against compliant-dev-infra matched all four workload0 hosts. Never run for real |
+| `bootstrap/setup-acs.sh`, oac-apps [#454](https://github.com/CCI-MOC/oac-apps/pull/454), merged 2026-12-18 | Tzu-Mainn's script for runbook 4.11a (the ACS taint) and the init bundle. It now stops if the operator is not installed yet, and says to re-run if the new SecuredCluster is tainted again (my two review points). **I have not run it**, and a cluster registration secret is still untested (#830) |
 | `hub-images/render-lvms-disk-mc.py`, oac-infra [#71](https://github.com/CCI-MOC/oac-infra/pull/71), merged 2026-12-18 | Renders `98-worker-lvms-disk` from vars.yml, diffs it against the live MachineConfig and applies it (rolls the worker pool). The plan was run on both hubs, and showed the real difference after U19-N02 left. **`--apply` has not been run** |
-
-### In review: not merged
-
-| Item | State |
-|---|---|
-| `bootstrap/setup-acs.sh`, oac-apps [#454](https://github.com/CCI-MOC/oac-apps/pull/454) | Tzu-Mainn's script for runbook 4.11a (the ACS taint). Approved. Two review points raised; I have not run it |
 
 ### Not built, or kept manual on purpose
 
