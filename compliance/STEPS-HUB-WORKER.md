@@ -1,4 +1,11 @@
-# Step by step: add a worker to a hub, and retire one
+# Step by step: add a worker to a compliant hub, and retire one
+
+> **Scope: compliant builds only.** This is for a compliant hub or cluster:
+> FIPS, root disks encrypted over Tang, storage over TLS only, node hardening,
+> and the compliance stack with its scans and `verify.sh`. It does not describe a
+> standard hub or cluster. Steps that differ for one, such as leaving out the
+> compliance marker or encryption, are not covered, and following these steps
+> will turn the compliance parts on.
 
 The long version of Part C of [BUILD-CHECKLIST.md](BUILD-CHECKLIST.md). One
 step is one action in one place. Each says **Where** (the repo and file, or

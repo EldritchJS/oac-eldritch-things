@@ -1,4 +1,11 @@
-# Step by step: build a hub, up to a working cluster
+# Step by step: build a compliant hub, up to a working cluster
+
+> **Scope: compliant builds only.** This is for a compliant hub or cluster:
+> FIPS, root disks encrypted over Tang, storage over TLS only, node hardening,
+> and the compliance stack with its scans and `verify.sh`. It does not describe a
+> standard hub or cluster. Steps that differ for one, such as leaving out the
+> compliance marker or encryption, are not covered, and following these steps
+> will turn the compliance parts on.
 
 The long version of Part A of [BUILD-CHECKLIST.md](BUILD-CHECKLIST.md), from
 the decision to build up to a hub that is installed, reachable, running Argo

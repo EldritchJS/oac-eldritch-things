@@ -1,4 +1,11 @@
-# Building with automation when possible
+# Building compliant hubs and clusters, with automation when possible
+
+> **Scope: compliant builds only.** This is for a compliant hub or cluster:
+> FIPS, root disks encrypted over Tang, storage over TLS only, node hardening,
+> and the compliance stack with its scans and `verify.sh`. It does not describe a
+> standard hub or cluster. Steps that differ for one, such as leaving out the
+> compliance marker or encryption, are not covered, and following these steps
+> will turn the compliance parts on.
 
 How to build a hub, a hosted workload cluster, or a hub worker, using the
 scripts where they exist. Every step says **Automated** (a tool does it) or

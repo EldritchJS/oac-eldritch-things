@@ -1,4 +1,11 @@
-# Build checklist
+# Build checklist: compliant hubs and clusters
+
+> **Scope: compliant builds only.** This is for a compliant hub or cluster:
+> FIPS, root disks encrypted over Tang, storage over TLS only, node hardening,
+> and the compliance stack with its scans and `verify.sh`. It does not describe a
+> standard hub or cluster. Steps that differ for one, such as leaving out the
+> compliance marker or encryption, are not covered, and following these steps
+> will turn the compliance parts on.
 
 The same builds as [BUILD-WITH-AUTOMATION.md](BUILD-WITH-AUTOMATION.md), as a
 list you work down: tick a box, run the command, check the **Expect** line.

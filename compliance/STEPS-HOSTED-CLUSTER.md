@@ -1,4 +1,11 @@
-# Step by step: a hosted workload cluster on a hub
+# Step by step: a compliant hosted workload cluster on a hub
+
+> **Scope: compliant builds only.** This is for a compliant hub or cluster:
+> FIPS, root disks encrypted over Tang, storage over TLS only, node hardening,
+> and the compliance stack with its scans and `verify.sh`. It does not describe a
+> standard hub or cluster. Steps that differ for one, such as leaving out the
+> compliance marker or encryption, are not covered, and following these steps
+> will turn the compliance parts on.
 
 The long version of Part B of [BUILD-CHECKLIST.md](BUILD-CHECKLIST.md): a
 cluster whose control plane runs on the hub and whose workers are bare-metal
