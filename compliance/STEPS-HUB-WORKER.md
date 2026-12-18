@@ -48,19 +48,19 @@ steps below roll the worker pool, which will not start on an unhealthy hub.
 table, or the label on the chassis), then read its identity from the BMC:
 
 ```
-BMC=<bmc address>; SERIAL=<serial number>; LINE=<line of $BMCPW for that BMC network>
+BMC=<bmc address>; SERIAL=<serial number>; LINE=<the line of $BMCPW for that BMC's network; the labels in the file say which>
 bmc status
 bmc inventory
 ```
 
 `bmc` refuses to act unless the BMC's serial matches `SERIAL`, so a wrong
 address cannot touch another machine. Write down from `inventory`: each NIC's
-MAC and which have link, and each drive's model and serial.
+MAC and which have link. It lists drives by model, size and health only, not
+serial; you read the serials in step 3.
 
-**Done when:** `bmc status` prints the node's power state and `Health OK`, and
-you have the NIC MACs and the two drives' serials written down. **Not
-checked:** that `inventory` shows the NIC that carries the cluster VLAN
-with a link; check it by eye against the hardware table.
+**Done when:** `bmc status` prints `PowerState=...` and `Health=OK`, and you
+have the NIC MACs written down. **Not checked:** which NIC carries the cluster
+VLAN; compare the links `inventory` shows with the hardware table by eye.
 
 ### Step 2. Turn the hardware RAID off (hub workers only)
 
@@ -68,12 +68,28 @@ with a link; check it by eye against the hardware table.
 be separate disks: one for the system, one for LVM. A hosted-cluster worker
 keeps RAID1, so skip this step for those (runbook 6.2).
 
-**Do:** read the runbook's RAID section (6.2, "Turning it off needs no
-console") and run its two commands: set the mirroring kit's delete flag in
-`Bios/Pending`, then restart the node. The flag is applied at the next boot.
+**Do:** there is no tool for this; it is two raw Redfish calls (runbook 6.2,
+"Turning it off needs no console"). Check the node's identity first with
+`bmc status`. Then, with the password kept off the command line (the file's
+line for this BMC, label removed):
 
-**Done when:** the system storage lists no volume and `lsblk` in the next
-step shows two separate drives of about 447 GB.
+```
+B=https://$BMC/redfish/v1/Systems/1
+PW=$(sed -n "${LINE}p" "$BMCPW" | sed 's/^[^:]*: *//')
+printf 'user = "root:%s"\n' "$PW" | curl -sk -K - -X PATCH $B/Bios/Pending \
+  -H 'Content-Type: application/json' \
+  -d '{"Attributes":{"M2MirroringKitConfigurationUtility__Slot7_Delete":"Yes"}}'
+printf 'user = "root:%s"\n' "$PW" | curl -sk -K - -X POST $B/Actions/ComputerSystem.Reset \
+  -H 'Content-Type: application/json' -d '{"ResetType":"ForceRestart"}'
+unset PW
+```
+
+This is the runbook's two commands with the password moved to curl's stdin;
+it has not been run in exactly this form. The flag is applied at the restart.
+
+**Done when:** after the restart, step 3's shell shows two separate drives of
+about 447 GB. Do not wait for Redfish to stop listing the volume: it keeps
+listing it after it is gone (runbook 6.2).
 
 ### Step 3. Wipe the disks and keep the record
 
@@ -86,7 +102,10 @@ installed on reused hardware (NIST 800-171 3.8.3).
 bmc --url $BOOT_URL/<wipe iso> boot-iso
 ```
 
-At the console press Enter at the GRUB menu, then Enter at "Press Enter to
+`<wipe iso>` is the wipe image's name on the boot server (it was
+`wipe-clear2.iso` on 2026-12-18; `oac-infra` `wipe/build.sh` builds `wipe.iso`).
+Open the console from the node's BMC web page (on a Lenovo XCC, Remote
+Console). At the console press Enter at the GRUB menu, then Enter at "Press Enter to
 wipe N disk(s)". It writes zeros to every disk, reads each back, and prints a
 `RECORD` line per disk. About 21 minutes for two disks. The console blanks
 when idle (tap Shift). If it is black from the start, check you opened the
@@ -106,9 +125,9 @@ ls -l /dev/disk/by-id/ | grep wwn-      # each disk's WWN, and which sdX it is
 lsblk -d -o NAME,SIZE,SERIAL
 ```
 
-Write down the **WWN of the disk that will hold LVM data** (`lvms_drive_wwn`)
-and the **serial of the disk that will hold the system**
-(`install_drive_serial`). The shell has no `/usr/sbin` on its PATH, so `ip`
+Write down, for **each** disk, its WWN and its serial, and say which will hold
+LVM data (its WWN is `lvms_drive_wwn`) and which the system (its serial is
+`install_drive_serial`; step 10 needs its WWN). The shell has no `/usr/sbin` on its PATH, so `ip`
 is not found; use `ls /sys/class/net`.
 
 Finally: `bmc eject-media`.
@@ -121,7 +140,10 @@ after this merges, so start it now.
 **Do:** the node's two NICs plug into the rack's two top-of-rack switches.
 Find the node's lines by its name in
 `host_vars/<switch>/interfaces.yaml`, one file per switch, and give each
-port an access VLAN. The merged example is PR #177. Each file changes like
+port an access VLAN. Switch A carries the node's first NIC and B its second:
+the VLANs are the hardware table's `NIC1` and `NIC2` values for a sibling in
+the same rack (in PR #177, 219 on A and 2317 on B, as in the table). The merged
+example is PR #177. Each file changes like
 this (one port per switch, with the VLAN for that switch):
 
 ```yaml
@@ -156,15 +178,16 @@ of `workers:`, matching its neighbours' indentation:
 ```
 
 **Quote the WWN.** Unquoted, `0x500a...` is read as a number and rendered back
-in decimal. `ip` is only the address it had at install; leave it, it can
-change later. Match the neighbours' format exactly: the checking tool in
+in decimal. `ip` is only the address the node gets at install, which you do not know
+before it boots: use its DHCP reservation if there is one, otherwise an
+address in the machine network, and correct it later. It can change. Match the neighbours' format exactly: the checking tool in
 step 6 reads this file.
 
 **Do 5b:** in `docs/hardware-and-network-configuration.md`, find the node's row
 and fill its VLAN and purpose columns:
 
 ```
-| <NODE> | <model> | <bmc address> | NIC3: <vlan>, NIC4: <vlan> | <purpose> |
+| <NODE> | <model> | <bmc address> | NIC1: <vlan>, NIC2: <vlan> | <purpose> |
 ```
 
 **Done when:** the PR is open and its checks pass. Reviewers for oac-infra:
@@ -203,8 +226,13 @@ Now check the three lists agree (the third is the hardware document, edited in
 $OAT/oac-eldritch-things/tools/check-node-lists.py <hub> --infra $OAT/oac-infra --apps $OAT/oac-apps
 ```
 
-**Done when:** it reports no disagreement. Then get both PRs approved and
-merged. Step 7 is the first that changes the cluster.
+**Done when:** it reports no disagreement. **Known gap:** it also compares
+`oac-infra` `infra/inventory/00hosts.yaml` (a `node_name` and `bmc_addr` per
+BMC host), so a new worker fails with "no BMC host with node_name" until it has
+an entry there. That file also drives the hub's boot playbook, so whether a
+worker belongs in it is not settled. Until it is, treat that one line as
+expected, and make sure it is the only line that fails. Then get both PRs
+approved and merged. Step 7 is the first that changes the cluster.
 
 ### Step 7. Render the LVM-disk MachineConfig, and apply it
 
@@ -241,13 +269,15 @@ serving certificate (step 11 does the same for the new node).
 
 ### Step 8. Get the worker ignition
 
-**Where:** your shell, with a route to the hub's machine-config server.
+**Where:** a shell that can reach the hub's machine-config server (port 22623).
+`<cluster_domain_name>` and `<base_domain>` are in the hub's `vars.yml`. Not
+checked: which machine has the route.
 
 **Do:**
 
 ```
 curl -k -H 'Accept: application/vnd.coreos.ignition+json; version=3.2.0' \
-  https://api.<hub domain>:22623/config/worker -o worker.ign
+  https://api.<cluster_domain_name>.<base_domain>:22623/config/worker -o worker.ign
 jq '.storage.files += [{"path":"/etc/hostname","mode":420,"overwrite":true,
   "contents":{"source":"data:,<node>%0A"}}]' worker.ign > node.ign
 ```
@@ -274,15 +304,15 @@ KUBECONFIG=$HUB oc get infraenv -n hardware-inventory hardware-inventory \
   -o jsonpath='{.status.isoDownloadURL}{"\n"}'
 ```
 
-Download the ISO (some BMCs refuse to fetch that URL themselves), copy it onto
-the boot server under a new name through the build host, and never overwrite
+Download the ISO (some BMCs refuse to fetch that URL themselves), copy it into
+`/srv/boot` on the boot server, under a new name, through the build host, and never overwrite
 one that is mounted. Then:
 
 ```
 bmc --url $BOOT_URL/<new iso name> boot-iso
 ```
 
-**Done when:** you can `ssh core@<the node's address>` with the cluster's key (its address from the
+**Done when:** you can `ssh core@<the node's address>` with the cluster's key (ask where it is kept) (its address from the
 DHCP lease; read it from the console) and `lsblk` shows its two disks.
 
 ### Step 10. Install to the system disk
@@ -357,12 +387,15 @@ be wrong while it says `Ready`. The commands are in runbook 13.6; each is
 
 ### Step 13. Tidy up
 
-- Delete stale firmware boot entries inherited from previous owners with
-  `efibootmgr -b <n> -B` once the node is up (runbook 13.4).
+- On the node, run `efibootmgr` to list the firmware boot entries and delete
+  stale ones inherited from previous owners with `efibootmgr -b <n> -B`
+  (runbook 13.4).
 - AIDE will flag every node after a node is added or removed. Check what
   changed, then re-initialise, one node at a time:
-  `KUBECONFIG=$HUB $OAT/oac-eldritch-things/tools/aide-reinit.sh` (the plan),
-  then with `--apply` (runbook 13.8).
+  `KUBECONFIG=$HUB $OAT/oac-eldritch-things/tools/aide-reinit.sh --all`
+  (the plan), then the same with `--apply`. **`--all`** because a node change
+  rewrites files on every node, and without it the script plans only for the
+  nodes AIDE already reports `Failed` (runbook 13.8).
 - Tell whoever tracks hardware that the node is in service.
 
 **Done when:** `oc get fileintegritynodestatuses -n openshift-file-integrity`
@@ -409,14 +442,16 @@ KUBECONFIG=$HUB oc get node <old node>          # wait for NotReady
 KUBECONFIG=$HUB $R delete-node <old node> --apply
 ```
 
-**Done when:** the node is gone from `oc get nodes` and its BMC says `Off`.
+**Done when:** the node is gone from `oc get nodes` and `bmc status` shows
+`PowerState=Off`.
 
 ### Step 17. Take it out of the lists, and release its ports
 
 One PR each, so each repo's reviewers see only their part:
 
 - oac-infra: remove its entry from `vars.yml` and update its row in
-  `docs/hardware-and-network-configuration.md`.
+  `docs/hardware-and-network-configuration.md`, and from `00hosts.yaml` if
+  step 6's known gap ended with it being added there.
 - oac-apps: remove it from `portworx.yaml`. Until this merges the cluster
   carries a storage bridge description for hardware it no longer has.
 - ansible-switches: return the two ports to what they were (the merged
@@ -431,7 +466,7 @@ disagreement.
 
 ### Step 18. AIDE once more
 
-`aide-reinit.sh` as in step 13.
+`aide-reinit.sh --all`, plan and then `--apply`, as in step 13.
 
 **Done when:** `Succeeded` on every node.
 

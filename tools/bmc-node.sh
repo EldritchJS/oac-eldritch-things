@@ -4,6 +4,7 @@
 #   tools/bmc-node.sh --bmc 10.2.22.62 --serial J1016RCB status
 #   tools/bmc-node.sh --bmc ... --serial ... inventory        # read-only: CPUs, memory, NICs and link, drives
 #   tools/bmc-node.sh --bmc ... --serial ... --url http://... boot-iso   # mount the ISO, boot from it once, restart
+#   tools/bmc-node.sh --bmc ... --serial ... eject-media     # unmount the virtual media
 #   tools/bmc-node.sh --bmc ... --node ... boot-disk-once      # one-time UEFI Hard Disk override
 #   tools/bmc-node.sh --bmc ... --node ... boot-clear         # cancel the override
 #   tools/bmc-node.sh --bmc ... --node ... poweroff           # GracefulShutdown
@@ -27,7 +28,7 @@ while [ $# -gt 0 ]; do
     --url) shift; URL="$1" ;;
     --pass-file) shift; PF="$1" ;;
     --pass-line) shift; PL="$1" ;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     status|inventory|boot-disk-once|boot-iso|eject-media|boot-clear|poweroff|forceoff) ACTION="$1" ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
