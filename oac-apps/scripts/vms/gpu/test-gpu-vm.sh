@@ -329,7 +329,7 @@ if [ "${BOOT_MODE}" = "containerdisk" ]; then
   echo "  discarded when the VM stops, and the driver and CUDA toolkit installed"
   echo "  during this test are downloaded fresh on every run. Fine for a GPU"
   echo "  check, useless for anything that has to persist."
-  # Measured on jetty (CNV 4.22.9, 2026-10-01), isolated to a single variable:
+  # Measured on the GPU test cluster (CNV 4.22.9, 2026-10-01), isolated to a single variable:
   # a containerDisk VM boots fine, and the same VM with a GPU added reproducibly
   # hangs with "containerdisk rootdisk still not ready after one minute" while
   # the container-disk sidecar exits after ~6s saying its socket "does not exist
@@ -653,7 +653,7 @@ else
     # The settings go after sudo, which drops an exported environment, and
     # stdin is closed: otherwise debconf or needrestart can stop to ask a
     # question with no terminal to answer it, and the install hangs until
-    # INSTALL_TIMEOUT (jetty, 2026-10-20).
+    # INSTALL_TIMEOUT (2026-10-20).
     INSTALL_CMD="set -x
 APT='sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get -y -qq'
 \$APT update </dev/null
@@ -670,7 +670,7 @@ sudo modprobe nvidia || true"
   tail -20 "${SSH_LOG}" 2>/dev/null | sed 's/^/    /' || true
 
   # With several GPUs the driver can still be initialising them when modprobe
-  # returns, and nvidia-smi then fails to reach it (4 GPUs, jetty, 2026-10-29).
+  # returns, and nvidia-smi then fails to reach it (4 GPUs, 2026-10-29).
   SMI_OK=0
   for attempt in $(seq 1 20); do
     if guest_ssh 'nvidia-smi --query-gpu=name,memory.total,driver_version,pci.bus_id --format=csv,noheader 2>&1' 120; then

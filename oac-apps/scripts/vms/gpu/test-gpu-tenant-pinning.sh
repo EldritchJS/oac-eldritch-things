@@ -44,7 +44,7 @@ WAIT=300
 [ -n "$NODE_A" ] && [ -n "$NODE_B" ] && [ "$NODE_A" != "$NODE_B" ] || { echo "NODE_A and NODE_B are required and must differ" >&2; exit 2; }
 # Passthrough is judged by what the node advertises, not by
 # nvidia.com/gpu.workload.config. That label is set by the GPU Operator's
-# workload-config mechanism, which is how jetty did it; compliant-dev-workload0
+# workload-config mechanism, which is how the GPU test cluster did it; compliant-dev-workload0
 # instead binds vfio-pci through a MachineConfig (oac-apps #272) and never gets
 # the label, so checking it refused to run on a cluster that is in passthrough
 # (2026-12-07). A node offering a KubeVirt host device resource is in

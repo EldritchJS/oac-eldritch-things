@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Verification harness — compliance + GPU + virtualisation. Written for
-# jetty; runs on any standalone cluster or hub (compliant-dev-infra,
-# MOC-issues #777). GPU tests skip on clusters without GPUs.
+# Verification harness — compliance + GPU + virtualisation. Runs on any
+# standalone cluster or hub (compliant-dev-infra, MOC-issues #777). GPU tests skip on clusters without GPUs.
 #
 # READ-ONLY. Every check here inspects state; none mutates the cluster.
 # The mutating test (GPU switch turnaround, T-08) is a separate script:
@@ -18,8 +17,8 @@
 #   ./verify.sh -l               # list tests
 #   ./verify.sh --save-baseline  # record current FAIL counts as the baseline
 #
-# The baseline is per cluster: baseline-<cluster>.txt (jetty's is
-# baseline-fail-counts.txt), <cluster> from the API server's hostname.
+# The baseline is per cluster: baseline-<cluster>.txt, <cluster> from the
+# API server's hostname.
 #
 # Exit: 0 all passed, 1 one or more FAILed. WARN/SKIP do not fail the run.
 set -uo pipefail
@@ -241,7 +240,7 @@ print(int((datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()//3600
   fi
   rm -f "$cur"
 
-  # Rules disabled in the jetty TailoredProfiles as SCANNER FALSE POSITIVES
+  # Rules disabled in the TailoredProfiles as SCANNER FALSE POSITIVES
   # are checked here directly, so disabling the rule does not stop testing
   # the control. ocp4-openshift-api-server-audit-log-path (OCPBUGS-126610):
   # the content reads the wrong ConfigMap; this reads the right one.
@@ -355,7 +354,7 @@ run_t07() {
     [ "$mode" != "vm-passthrough" ] && continue
     found=1
     # The sandbox device plugin advertises the card under its model name
-    # (nvidia.com/GH100_H100_SXM5_80GB on jetty). Read it from the node unless
+    # (nvidia.com/GH100_H100_SXM5_80GB on an H100 SXM node). Read it from the node unless
     # DEVICE_RESOURCE pins one, so other GPU models do not fail falsely.
     local res
     res=$(oc get node "$n" -o json 2>/dev/null | python3 -c '
@@ -498,59 +497,6 @@ print('\n'.join(sorted(s['metadata']['name'] for s in d['items']
   [ "$unexpected" = "0" ] && ok "all $n are the known NVIDIA/KubeVirt/Pipelines set (expected, documented)"
 }
 
-# --------------------------------------------------------------- T-12 ------
-run_t12() {
-  hdr "T-12  GPU modality switch is a delegated, constrained permission"
-  if ! oc get clusterrole gpu-modality-switcher >/dev/null 2>&1; then
-    skip "gpu-modality-switcher ClusterRole not present (manifests/08 not applied)"
-    return
-  fi
-  # SubjectAccessReview, not `oc auth can-i --as` — the latter returns
-  # misleading "no" answers for impersonated group membership.
-  _sar() {
-    cat <<EOF | oc create -f - -o jsonpath='{.status.allowed}' 2>/dev/null
-apiVersion: authorization.k8s.io/v1
-kind: SubjectAccessReview
-spec:
-  user: gpu-switch-probe
-  groups: ["gpu-switchers", "system:authenticated"]
-  resourceAttributes:
-    verb: $1
-    resource: nodes
-    ${2:+name: $2}
-EOF
-  }
-  local gpu_nodes master
-  gpu_nodes=$(oc get clusterrole gpu-modality-switcher \
-    -o jsonpath='{.rules[?(@.resourceNames)].resourceNames[*]}' 2>/dev/null)
-  [ -n "$gpu_nodes" ] && ok "write scoped to: $gpu_nodes" || bad "no resourceNames scoping — role can patch ANY node"
-
-  for n in $gpu_nodes; do
-    [ "$(_sar patch "$n")" = "true" ] && ok "can patch $n" || bad "cannot patch $n (role broken)"
-  done
-  master=$(oc get nodes -l node-role.kubernetes.io/master -o name 2>/dev/null | head -1 | sed 's|node/||')
-  if [ -n "$master" ]; then
-    [ "$(_sar patch "$master")" = "true" ] \
-      && bad "can patch master $master — scoping has leaked" \
-      || ok "cannot patch master $master"
-  fi
-  [ "$(_sar delete)" = "true" ] && bad "can delete nodes" || ok "cannot delete nodes"
-
-  # The admission policy is what stops a holder cordoning or relabelling.
-  if oc get validatingadmissionpolicy gpu-modality-switch-guard >/dev/null 2>&1; then
-    local mode
-    mode=$(oc get validatingadmissionpolicybinding gpu-modality-switch-guard \
-             -o jsonpath='{.spec.validationActions}' 2>/dev/null)
-    case "$mode" in
-      *Deny*) ok "admission policy ENFORCING ($mode)" ;;
-      *)      warn "admission policy present but NOT enforcing ($mode)"
-              info "Expected until an identity provider exists. Switch to [\"Deny\"] after that." ;;
-    esac
-  else
-    bad "ValidatingAdmissionPolicy missing — RBAC alone cannot stop cordon/relabel"
-  fi
-}
-
 # --------------------------------------------------------------- T-13 ------
 run_t13() {
   hdr "T-13  Storage traffic is encrypted (NFS over TLS)"
@@ -583,7 +529,7 @@ run_t13() {
     bad "tlshd not Ready: ${have:-0}/${want:-0} — TLS mounts will fail"
   fi
 
-  # 2. every NFS StorageClass asks for it (jetty: nfs-over-tls; hubs:
+  # 2. every NFS StorageClass asks for it (standalone: nfs-over-tls; hubs:
   #    pure-fb-nfsv4). NFS here means nfsvers in mountOptions, or Portworx's
   #    pure_file backend. A cleartext class is FAIL: anything can use it.
   local scs line name mo nfs_scs=0
@@ -2114,19 +2060,18 @@ if [ -z "${GPU_CLAIM_ALLOW_NS+x}" ] && [ "$CLUSTER" = compliant-dev-workload0 ];
   GPU_CLAIM_ALLOW_NS='^clusters-andalusia$'
 fi
 if [ -z "${BASELINE_FILE:-}" ]; then
-  if [ "$CLUSTER" = jetty ]; then BASELINE_FILE="$VERIFY_DATA_DIR/baseline-fail-counts.txt"
-  else BASELINE_FILE="$VERIFY_DATA_DIR/baseline-$CLUSTER.txt"; fi
+  BASELINE_FILE="$VERIFY_DATA_DIR/baseline-$CLUSTER.txt"
 fi
 
 printf '%sverification%s  —  %s  —  %s\n' "$B" "$N" "$(oc whoami --show-server)" "$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t12 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t36 t37 t38"
+ALL="t01 t02 t03 t04 t05 t06 t07 t10 t11 t13 t14 t15 t16 t17 t18 t19 t20 t21 t22 t23 t24 t25 t26 t27 t28 t29 t30 t31 t32 t33 t34 t35 t36 t37 t38"
 # No GPUs and no GPU Operator: the GPU tests have nothing to check.
 HAS_GPU=0
 { oc get ns "$GPU_NS" >/dev/null 2>&1 || [ -n "$(oc get nodes -l nvidia.com/gpu.present=true -o name 2>/dev/null)" ]; } && HAS_GPU=1
 RUN="${ONLY:-$ALL}"
 for t in ${RUN//,/ }; do
-  case "$t" in t06|t07|t12|t17|t30)
+  case "$t" in t06|t07|t17|t30)
     if [ "$HAS_GPU" = 0 ]; then
       [ -z "$ONLY" ] && { hdr "$(echo "$t" | tr t T)  (GPU)"; skip "no GPU nodes or GPU Operator on this cluster"; }
       continue

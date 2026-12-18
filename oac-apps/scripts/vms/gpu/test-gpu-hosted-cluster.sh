@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Is a KubeVirt hosted cluster's GPU NodePool set up the way GPU VMs on jetty
+# Is a KubeVirt hosted cluster's GPU NodePool set up the way GPU VMs on the GPU test cluster
 # need (oac-apps #212)? Pods in a GPU VM matched bare metal on time to first
 # token only with host CPUs of the VM's own, which the pool's qosClass
 # Guaranteed gives it (README: "Do pods in a GPU VM get bare-metal NVLink

@@ -233,7 +233,7 @@ if IOMMU_OUT="$(oc debug "node/${NODE}" --quiet -- chroot /host sh -c \
     # QEMU maps guest memory for a passed-through device through the vfio
     # type1 backend. vfio-manager loads vfio-pci but not this module, and
     # without it every GPU VM fails to start with "No available IOMMU
-    # models" (jetty u16, 2026-10-20). Only meaningful once VFIO is in use.
+    # models" (2026-10-20). Only meaningful once VFIO is in use.
     case "${VFIO_TYPE1}" in
       type1)   pass "vfio_iommu_type1 is loaded" ;;
       no-type1)

@@ -184,7 +184,7 @@ Upstream: oac-apps `docs/hub-cluster-deployment.md`. Why each step:
 **Three dedicated control-plane nodes and three workers, installed
 together,** as oac-prod-infra has. Not compact: a compliant hub is on its
 way to production, and compact under FIPS is the one combination that
-failed. nist-dev-infra's three compact FC830s (176 threads each) crashed
+failed. The first test hub's three compact FC830s (176 threads each) crashed
 etcd under FIPS TLS load, while oac-dev-infra runs compact on the same
 hardware without FIPS.
 
@@ -366,7 +366,7 @@ done
 ```
 
 **Turn on etcd encryption now, while etcd is empty.** Re-encrypting a
-busy hub stalled nist-dev-infra's masters and became a POA&M item there;
+busy hub stalled the first test hub's masters and became a POA&M item there;
 on a new hub it costs nothing. oac-apps owns the setting now (#426), and
 `setup-compliance-hub.sh` no longer patches it. Set it in the hub's
 platform-hardening values, before the hub carries anything:
@@ -1611,7 +1611,7 @@ afternoon.
 | Loki discards hosted audit lines | The application tenant's line size and rate limits | `loki.tenantLimits` in the hub's audit-logging values (already set) |
 | A backup CronJob's Job fails with `copy hash <x> != <y>` | The snapshot is streamed out of the etcd pod with `oc exec cat`, and the copy arrived corrupt. The hash check is refusing a bad backup, which is correct. It gets likelier as the snapshot grows, and `backoffLimit` is 3, so a day's backup can be lost silently (MOC-issues #833) | Run one by hand: `oc create job -n etcd-backup --from=cronjob/etcd-backup-<cluster> etcd-backup-<cluster>-manual-<stamp>`. **Name it with the CronJob's name as the prefix**, or `verify.sh` T-14 will not count it and will keep reporting that backups have stopped while a good one sits on the volume |
 | A hosted cluster's API returns 500, "failing health checks: etcd"; etcd logs "took too long" | etcd's WAL file creation blocked on a stale NFS lock on the FlashBlade | Delete the stale `member/wal/*.tmp` file in etcd-0, then delete the etcd-0 pod. Hosted etcd belongs on LVM Storage (4.13), not NFS |
-| Masters go NotReady in turn, etcd restarts | Not established. Seen only on nist-dev-infra's 4-socket Broadwell FC830s, where etcd passed its 4,096-thread limit under TLS handshake bursts. Attributed to FIPS and large core count, neither proven (MOC-issues #870) | Try `nr_cpus=40` (nist-dev-infra/nr-cpus-machineconfig.yaml), on its own and not with USBGuard, so the result is readable. It mitigated rather than fixed: spells went from hourly to a few a day. Not worth doing pre-emptively on a healthy cluster |
+| Masters go NotReady in turn, etcd restarts | Not established. Seen only on the first test hub's 4-socket Broadwell FC830s, where etcd passed its 4,096-thread limit under TLS handshake bursts. Attributed to FIPS and large core count, neither proven (MOC-issues #870) | Try `nr_cpus=40` on its own and not with USBGuard, so the result is readable. It mitigated rather than fixed: spells went from hourly to a few a day. Not worth doing pre-emptively on a healthy cluster |
 | A kube-apiserver rollout stops: `installer-N` Pending on one master, the node `Unknown` | That master's kubelet froze at the moment its own API server switched revision; etcd on it stayed healthy | A graceful shutdown hangs on a node in this state. Check the other two masters' etcd members are healthy, then power-cycle it from its iDRAC (`racadm serveraction powercycle`). Back in about 9 minutes |
 | A hosted cluster loses its compliance namespaces | An ApplicationSet deleted its Applications when the cluster left the placement | `preserveResourcesOnDeletion: true` (already set; BUILD.md Part 2 step 3) |
 | A new hosted cluster's ACM add-ons crash-loop ("dial tcp 172.33.0.1:443: i/o timeout"), cluster-proxy down, every Argo app for it Unknown | An Egress NetworkPolicy isolated the namespace before the API and DNS rule arrived; the agents lost the API server and Argo could not finish | Fixed by the API and DNS egress rule in sync wave -1 (oac-apps [#282](https://github.com/CCI-MOC/oac-apps/pull/282)). To recover a cluster already in this state, render its policies and apply them with the cluster's own kubeconfig, then restart the add-on pods |

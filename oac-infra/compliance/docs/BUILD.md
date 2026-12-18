@@ -1,7 +1,7 @@
 # How a compliant hub and its workload clusters are built
 
-*Method, 2026-10-14, updated with lessons from nist-dev-infra and
-nist-dev-workload0 through 2026-10-27. Steps that depend on an unfinished
+*Method, 2026-10-14, updated with lessons from the first test hub and its
+hosted cluster through 2026-10-27. Steps that depend on an unfinished
 experiment are marked **to verify** with the experiment number from
 HUB-SPOKE.md §7.*
 
@@ -43,13 +43,13 @@ These are not cluster steps, but the build cannot start without them.
 |---|---|---|---|
 | P1 | The compliance charts merged into the repo the hub's ArgoCD reads (`CCI-MOC/oac-apps` `main`, or a separate repo; HUB-SPOKE.md §9) | The ApplicationSets point at `main`. The hosted-cluster changes (`hosted-cluster-nodepool-config`) are needed too | oac-apps maintainers |
 | P2 | Branch protection and required review on that repo's `main` | Whoever can merge can change the compliant hub (CM-3/CM-5, 3.4.3/3.4.5) | oac-apps maintainers |
-| P3 | A decision on how the hub's API audit settings are delivered (`patches/0001`, `cluster-certificates`) | Otherwise ArgoCD resets the audit profile to `Default`. On nist-dev-infra, `platform-hardening` `apiServerAudit` sets it, and `cluster-certificates` leaves the APIServer alone (`certificates.api` off). A hub that turns on the API certificate needs another way | oac-apps maintainers |
+| P3 | A decision on how the hub's API audit settings are delivered (`patches/0001`, `cluster-certificates`) | Otherwise ArgoCD resets the audit profile to `Default`. On the first test hub, `platform-hardening` `apiServerAudit` sets it, and `cluster-certificates` leaves the APIServer alone (`certificates.api` off). A hub that turns on the API certificate needs another way | oac-apps maintainers |
 | P4 | Which workloads hold CUI or ePHI, and so which hub is compliant | Decides whether this hub is needed at all | Compliance office |
 | P5 | The approved system-use notice text | `platform-hardening` will not render without it | Legal or compliance office |
 | P6 | The registry allowlist inventory | A missing registry stops pods from pulling | Cluster owners |
 | P7 | NTP servers, if not `pool.ntp.org` | Tailor `var-multiple-time-servers` **before** exporting node remediations | MOC infrastructure |
 | P8 | A secret store scope (or a separate store) and credentials for this hub only | Shared services are in the compliant hub's boundary | AWS and Keycloak owners |
-| P9 | An audit and alert destination (B1) | Without it, audit records last hours (on jetty, 5.8 h) | Security or SIEM owners |
+| P9 | An audit and alert destination (B1) | Without it, audit records last hours (on a test cluster, 5.8 h) | Security or SIEM owners |
 | P10 | A tested way to install with disk encryption (E6) | It cannot be added after install | Hub team |
 | P11 | At least two FlashBlade admins, each with their own account, and the playbook's token in a shared, audited store | The realm steps need FlashBlade access; sharing it keeps hub builds moving | FlashBlade admins |
 
@@ -57,8 +57,7 @@ These are not cluster steps, but the build cannot start without them.
 
 Every OAC hub needs these outside the cluster. They have different
 owners, so request them all when the hub is planned, in parallel, from one
-tracking issue that links each PR. Request a named reviewer on each PR. The storage steps in more detail:
-nist-dev-infra/STORAGE-BRINGUP.md.
+tracking issue that links each PR. Request a named reviewer on each PR.
 
 | # | Needed | Where (example) | Owner | Done when |
 |---|---|---|---|---|
@@ -81,7 +80,7 @@ with `Operation not permitted`. On an export that allows cleartext, the
 mount most likely succeeds over the cleartext session, unencrypted.
 Standard hub components, such as ACS and Perses, claim volumes as soon as a
 default StorageClass exists. So if the default class is ever cleartext,
-volumes land on it, and they have to be recreated later (nist-dev-infra,
+volumes land on it, and they have to be recreated later (the first test hub,
 2026-10-19). To avoid that, a compliant hub has no cleartext FlashBlade
 class at all:
 
@@ -101,7 +100,7 @@ class at all:
   without `xprtsec=tls`, and a FlashBlade volume created without it. Turn
   it on only once the hub's Portworx class is TLS (`portworx.tls: true`):
   it would refuse the cleartext class when ArgoCD replaces it. Tested on
-  nist-dev-infra on 2026-10-19 (Part 1 step 7).
+  the first test hub on 2026-10-19 (Part 1 step 7).
 - **The FlashBlade's TLS ciphers (not yet applied).** A FlashBlade TLS
   policy attaches to network interfaces, and every service on an interface
   follows it, NFS over TLS on 2049 included (Pure, 2026-11-13; the guides
@@ -143,15 +142,14 @@ class at all:
   mounts keep working, so nothing looks wrong until a new volume is
   mounted.
 
-**Object storage (I8) fails quietly.** On nist-dev-infra the realm and
+**Object storage (I8) fails quietly.** On the first test hub the realm and
 endpoint fields of `pure-cosi` held the wrong values, and the FlashBlade
 answered every bucket request with "Realm does not exist" for five hours,
 and the only visible symptom was ACM observability's pods waiting. Check the driver's log after the first BucketClaim. The proxy's
-pods also need their Certificate before they can start. On nist-dev-infra
+pods also need their Certificate before they can start. On the first test hub
 the sync deadlocked on that; oac-apps
 [#169](https://github.com/CCI-MOC/oac-apps/pull/169) now issues the
-Certificate first (nist-dev-infra/README.md,
-"Object storage on the hub").
+Certificate first.
 
 I6 can merge before the others, and is a useful test of I5: the storage
 bridges come up as soon as it applies. But until I2 to I4 are done, the
@@ -179,19 +177,18 @@ Upstream: `infra-cluster-deployment.md`. Hub name below: `<hub>`.
    recent, low-socket-count hardware. This used to read "about 40 cores",
    stated as a requirement, and it should not have: see MOC-issues #870.
 
-   What is established is one real failure. On nist-dev-infra's **4-socket,
+   What is established is one real failure. On the first test hub's **4-socket,
    176-thread Broadwell** masters, reconnection bursts after drains pushed
    etcd past its 4,096-thread limit and crashed it, and the masters went
    NotReady about once an hour. Thread counts were measured: etcd and
    kube-apiserver peaked at 756 and 1,017 at 176 CPUs, against 55-214 and
-   69-204 at 40 (nist-dev-infra/README.md,
-   "Why etcd had thousands of handshakes in flight" and after).
+   69-204 at 40.
 
    What is **not** established is that core count is the variable. Those
    nodes were 4-socket Broadwell, so socket count, cross-socket lock traffic
    and CPU generation all moved with the core count and none was varied on
-   its own. nist-dev-infra's own notes say "Why is not proven" and call the
-   contention explanation a guess. The 40-CPU reboot also enabled USBGuard
+   its own. The notes from that build say the cause is not proven and call
+   the contention explanation a guess. The 40-CPU reboot also enabled USBGuard
    in the same round, so even the improvement has two candidate causes. And
    capping did not fix it: the spells went from about one an hour to a few a
    day, so this was a partial mitigation of an unexplained fault, not a
@@ -201,8 +198,8 @@ Upstream: `infra-cluster-deployment.md`. Hub name below: `<hub>`.
    cluster. A 2-socket node with more than 40 cores is not disqualified by
    anything we have measured. If a control plane does start going NotReady
    with etcd thread pile-ups, `nr_cpus=40` is a thing to try, and the
-   MachineConfig is kept for that
-   (nist-dev-infra/nr-cpus-machineconfig.yaml);
+   MachineConfig is simple to rewrite for that (a `nr_cpus=40` kernel
+   argument);
    `maxcpus` does not hold on RHCOS, because a udev rule brings the other
    CPUs back online. compliant-dev-infra's masters are 2-socket, 48-CPU
    R440s with no cap and have been steady, which is the closest thing to a
@@ -302,7 +299,7 @@ Also set:
   The hosted audit lands in the `application` tenant. Raise that tenant's
   `maxLineSize` and burst (`loki.tenantLimits`): at `WriteRequestBodies`
   a single ConfigMap create is one line of up to 1 MB. The defaults
-  refuse those lines, and on nist-dev-infra they refused about half of the
+  refuse those lines, and on the first test hub they refused about half of the
   tenant's traffic.
   Each hosted cluster also runs the chart with `loki.enabled: false`, so
   its workers' auditd and OVN logs reach the hub too. List it in the
@@ -339,15 +336,13 @@ A compact hub has only `master` nodes, so unpausing `master` restarts every
 node, one at a time.
 
 **Expect etcd to crash on a compact FIPS hub, or on hardware like
-nist-dev-infra's** (step 1, items 4 and 5). There, each drain moved a node's
+the first test hub's** (step 1, items 4 and 5). There, each drain moved a node's
 workloads onto the other two, TLS reconnections held enough threads in
 OpenSSL to push etcd past its limit of 4,096, and it crashed. The first
 drain cost about ten minutes of API availability; all three recovered
 without intervention. Upgrades drain nodes the same way. On such a hub,
-record etcd's threads during the rollout with
-nist-dev-infra/watch-etcd-threads.sh,
-and allow a quiet window. Details:
-nist-dev-infra/README.md, "Stage C results".
+record etcd's threads during the rollout (the process's thread count in
+`/proc`) and allow a quiet window.
 
 ### 6. Scan, fix in git, repeat
 
@@ -366,11 +361,11 @@ round:
      the operator would then own a MachineConfig that ArgoCD does not.
      On a scan-only hub, run `scripts/export-remediations.py --all`, which
      exports remediations that were not applied as well (without `--all`
-     it exports only applied ones, as it did to copy jetty's). It skips
+     it exports only applied ones, as it did for the committed files). It skips
      ones that need a variable set or a dependency met, or are in Error,
      and says so (oac-apps #214).
      On the first round, run it into a scratch directory and diff that
-     against the chart's files. The committed files came from jetty with
+     against the chart's files. The committed files came from a cluster with
      remediations applied; this checks that a scan-only hub gives the same
      result.
    - **Fixed by configuration:** change the chart values and open a PR.
@@ -380,7 +375,7 @@ round:
    failing is a regression.
 
 Repeat until only documented exceptions remain. The node remediations come
-from jetty, so the hub should start close to clean. The platform checks
+from a cluster that had them applied, so the hub should start close to clean. The platform checks
 (`ocp4-moderate`) are the hub's own.
 
 ### 7. Verify and record
@@ -416,7 +411,7 @@ EOF
 ```
 
    It must be denied by `flashblade-nfs-tls`. With `"xprtsec=tls"` added to
-   `mountOptions`, the same dry run must be accepted. On nist-dev-infra
+   `mountOptions`, the same dry run must be accepted. On the first test hub
    (2026-10-19) both did.
 
 4. Check that the hub refuses a non-compliant cluster, without creating
@@ -442,7 +437,7 @@ render --set apiServer.audit.profile=Default | oc apply --dry-run=server -f -  #
 render --set-json 'nodePoolConfig=[]' | oc apply --dry-run=server -f -     # NodePool denied
 ```
 
-   Each denial must name `compliant-hosted-clusters`. On nist-dev-infra
+   Each denial must name `compliant-hosted-clusters`. On the first test hub
    (2026-10-20) all four checks behaved as above, as did a HostedCluster
    with `spec.secretEncryption` removed (denied). That was the first check
    of the policy's field names against real HyperShift objects.
@@ -539,7 +534,7 @@ Two settings in those ApplicationSets matter more than they look:
 - **`syncPolicy.preserveResourcesOnDeletion: true`.** When a cluster drops
   out of the placement, even for a few minutes while a hub node is
   NotReady, the ApplicationSet deletes its Applications, and without this
-  setting they delete what they made. On nist-dev-infra that removed
+  setting they delete what they made. On the first test hub that removed
   `openshift-compliance`, `stackrox` (with ACS's init bundle),
   `openshift-file-integrity` and `metallb-system` from workload0. oac-apps'
   own ApplicationSets have the same exposure.
@@ -572,7 +567,7 @@ oc get fileintegritynodestatus -n openshift-file-integrity
 The ACS SecuredCluster should show as healthy in Central.
 
 What the scan reports inside a hosted cluster (E1, measured on
-nist-dev-workload0, 2026-10-22 and 23):
+the first test hub's hosted cluster, 2026-10-22 and 23):
 
 - **Most platform failures are not real.** 44 of 58 moderate failures
   check control-plane settings the cluster cannot see. The hub-wide
@@ -609,7 +604,7 @@ nist-dev-workload0, 2026-10-22 and 23):
   the import allowlist (3, oac-apps #172), the ingress CA (#175), and the
   cluster-wide proxy, a recorded gap. After #172, #175 and tailoring for
   what HyperShift does not copy to the guest, only the proxy fails
-  (moderate 1, CIS 0; nist-dev-infra/RUNBOOK.md 4.5).
+  (moderate 1, CIS 0).
 
 Then archive this cluster's first scan results as its baseline evidence.
 

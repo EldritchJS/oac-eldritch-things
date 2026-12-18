@@ -28,8 +28,8 @@ The rule used: **`oac-infra` holds what is done once, or to bare metal.
 - **`gpu-claims.py` stays in `compliance/lib/`** only because `verify.sh` T-17 calls it; the check is about GPU billing, not compliance.
 - **`verify.sh` stays with `lib/` and its lists** so its defaults work. The
   `VERIFY_LIB_DIR` and `VERIFY_DATA_DIR` variables allow other layouts.
-- **Narrative mentions of retired clusters and unstaged documents remain**
-  in running text (`nist-dev-infra`, `OPERATIONS.md` and others).
+- **Narrative mentions of unstaged documents remain** in running text
+  (`OPERATIONS.md` and others).
 
 Checks run in this layout: all links within each half resolve, `verify.sh -l`
 lists 36 tests, and the CSR test passes.

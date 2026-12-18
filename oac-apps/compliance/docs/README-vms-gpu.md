@@ -4,9 +4,9 @@ The options for GPUs in VMs on OAC (passthrough, vGPU, compliant and non-complia
 
 Giving a VM a physical NVIDIA GPU, and measuring what it costs to move a node between serving containers and serving VMs.
 
-**Status: passthrough is proven on `jetty` (2026-10-20).** An Ubuntu 24.04 VM on `moc-r4pcc02u16` was given one H100; the guest saw it on its PCI bus (tier 1), the 580-server driver bound it and `nvidia-smi` reported *NVIDIA H100 80GB HBM3* (tier 2), and a CUDA kernel returned correct results with 15.4 GB/s host-to-device (tier 3). Two fixes were needed:
+**Status: passthrough is proven on the GPU test cluster (2026-10-20).** An Ubuntu 24.04 VM on `moc-r4pcc02u16` was given one H100; the guest saw it on its PCI bus (tier 1), the 580-server driver bound it and `nvidia-smi` reported *NVIDIA H100 80GB HBM3* (tier 2), and a CUDA kernel returned correct results with 15.4 GB/s host-to-device (tier 3). Two fixes were needed:
 
-- **`vfio_iommu_type1` was not loaded on the node.** The GPU Operator's VFIO manager loads `vfio-pci` but not this backend, and every GPU VM failed with `vfio 0000:06:00.0: failed to setup container for group 42: No available IOMMU models`. It was loaded by hand (`modprobe vfio_iommu_type1`), which a reboot undoes; `vfio-iommu-type1-machineconfig.yaml` now loads it at boot on jetty's GPU workers (applied 2026-10-20). `setup-passthrough.sh` checks for it.
+- **`vfio_iommu_type1` was not loaded on the node.** The GPU Operator's VFIO manager loads `vfio-pci` but not this backend, and every GPU VM failed with `vfio 0000:06:00.0: failed to setup container for group 42: No available IOMMU models`. It was loaded by hand (`modprobe vfio_iommu_type1`), which a reboot undoes; `vfio-iommu-type1-machineconfig.yaml` now loads it at boot on the test cluster's GPU workers (applied 2026-10-20). `setup-passthrough.sh` checks for it.
 
 - **The in-guest driver install hung** until its 25-minute timeout on the first full run. The script exported `DEBIAN_FRONTEND`, which `sudo` drops, so a package could stop to ask a question with no terminal; the cause is likely, not proven. The script now passes the settings after `sudo` and closes stdin. Tiers 2 and 3 were then run by hand, with those settings, in a VM kept by `KEEP_VM=1`. The fixed script then passed all three tiers on its own the same day, run by `../../tests/cluster-acceptance.sh --gpu`.
 
@@ -38,9 +38,9 @@ daemonsets (driver, device plugin, `vfio-manager`, DCGM) bind and advertise
 the hardware but never request it as a pod resource, so they are not
 billable — that is just the operator doing its job.
 
-### Target cluster: `jetty`, reinstalled (as of 2026-10-28)
+### Target cluster: the GPU test cluster, reinstalled (as of 2026-10-28)
 
-jetty was reinstalled on 2026-10-28 as a spoke of `oac-dev-infra` (FIPS on,
+The test cluster was reinstalled on 2026-10-28 as a spoke of `oac-dev-infra` (FIPS on,
 nothing else installed), and set up again by hand for these tests. The
 results below from before that date are from the first install, on the same
 hardware.
@@ -56,7 +56,7 @@ hardware.
 | Unrequested-GPU protections (oac-apps #208) | `toolkit.env` `ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED=false` and admission policy `nvidia-runtimeclass-operator-only`, both applied by hand |
 | `nvidia.com/gpu.workload.config` | **u16 = `vm-passthrough`** (`GH100_H100_SXM5_80GB=4`); u15 = `container` (`nvidia.com/gpu=4`) |
 | CPU manager | `static` on u16 only (pool `gpu-pinned`, cores 0-7 reserved), for VMs with dedicated CPUs; u15 has the default `none` |
-| Default IngressController | `routeAdmission.wildcardPolicy: WildcardsAllowed` (2026-10-30, by hand), so KubeVirt hosted clusters with worker VMs on jetty can serve `*.apps.<cluster>.apps.<jetty's domain>` through jetty's router, with no MetalLB |
+| Default IngressController | `routeAdmission.wildcardPolicy: WildcardsAllowed` (2026-10-30, by hand), so KubeVirt hosted clusters with worker VMs on the test cluster can serve `*.apps.<cluster>.apps.<hub domain>` through the test cluster's router, with no MetalLB |
 | `vfio_iommu_type1` | Loaded at boot on both workers (`vfio-iommu-type1-machineconfig.yaml`) |
 | **Storage** | `pure-fb-nfsv4` (default) — Portworx CSI → Pure FlashBlade NFSv4.1, cleartext. Installed by hand from oac-apps' `nmstate` and `portworx` charts (below) |
 | Control plane | 3 masters, standalone, MachineConfig API present |
@@ -67,11 +67,11 @@ Setting it up again, by hand, took these steps beyond the ones in
 1. `vfio-iommu-type1-machineconfig.yaml` (reboots both workers), then
    `install-operators.sh`, then `setup-passthrough.sh` on u16.
 2. Storage: oac-apps' `nmstate` and `portworx` charts, rendered with
-   `helm template` from jetty's values and applied with `oc apply`. The
+   `helm template` from the test cluster's values and applied with `oc apply`. The
    NodeNetworkConfigurationPolicies in those values select the old
    hostnames (`moc-r4p...`), so they were rendered with the MAC-based node
    names instead, and the ExternalSecret was replaced by `px-pure-secret`
-   created from AWS by hand (jetty has no External Secrets Operator).
+   created from AWS by hand (the test cluster has no External Secrets Operator).
 3. **The CDI StorageProfile for `pure-fb-nfsv4`:** ReadWriteMany,
    Filesystem. Without it CDI picks Block for Portworx, and every import
    fails with `MapVolume.MapBlockVolume failed`. oac-apps'
@@ -108,7 +108,7 @@ Switching is a label change, and after one-time setup it needs no reboot — but
 A node can host **GPU VMs** or run **RDMA workloads** (RoCEv2, NCCL across nodes), not both. The two need the IOMMU in opposite states:
 
 - **GPU passthrough needs the IOMMU on.** `vfio-pci` cannot claim a card without it (prerequisite 2 below).
-- **RDMA needs it off.** On an earlier, non-compliant cluster (early 2026), NCCL tests and even plain `ib_write_bw` failed badly until the IOMMU was disabled. Not yet reproduced on `jetty`.
+- **RDMA needs it off.** On an earlier, non-compliant cluster (early 2026), NCCL tests and even plain `ib_write_bw` failed badly until the IOMMU was disabled. Not yet reproduced on the GPU test cluster.
 
 On these AMD nodes the IOMMU is on by default (firmware, Translated mode) with no kernel argument. So:
 
@@ -119,7 +119,7 @@ On these AMD nodes the IOMMU is on by default (firmware, Translated mode) with n
 What this does *not* restrict:
 
 - **VMs without a GPU.** KVM does not need the IOMMU, so ordinary VMs run on RDMA nodes.
-- **Compliance.** No Compliance Operator profile checks the IOMMU (all 49 shipped on `jetty` checked 2026-10-10; the rule `rhcos4-grub2-enable-iommu-force` is in none of them), and FIPS does not involve it. Running RDMA nodes without DMA remapping is at most a sentence in the SSP.
+- **Compliance.** No Compliance Operator profile checks the IOMMU (all 49 shipped on the GPU test cluster checked 2026-10-10; the rule `rhcos4-grub2-enable-iommu-force` is in none of them), and FIPS does not involve it. Running RDMA nodes without DMA remapping is at most a sentence in the SSP.
 
 Untested options, recorded so nobody re-derives them:
 
@@ -170,7 +170,7 @@ It reads only, so it is safe on a cluster you have just been handed and do not y
 
 Beyond `oc`, `virtctl`, `python3` and the OpenShift Virtualization install the rest of `vms/` needs:
 
-0. **The three operators.** On a cluster that has GPU hardware and nothing else — which is exactly what `jetty` was — `install-operators.sh` puts NFD, the NVIDIA GPU Operator and OpenShift Virtualization in place:
+0. **The three operators.** On a cluster that has GPU hardware and nothing else — which is exactly what the GPU test cluster was — `install-operators.sh` puts NFD, the NVIDIA GPU Operator and OpenShift Virtualization in place:
 
    ```bash
    ./install-operators.sh              # report only
@@ -181,7 +181,7 @@ Beyond `oc`, `virtctl`, `python3` and the OpenShift Virtualization install the r
 
    Expect `nvidia-dcgm-exporter` to crashloop a few times on the way up: it dials the DCGM hostengine before the hostengine is listening. It resolves itself. Nothing in the passthrough path depends on it.
 
-1. **OpenShift Virtualization running on the GPU nodes.** ✅ **Confirmed on `jetty`** (2026-10-01): both H100 nodes report `kubevirt.io/schedulable=true` and `machine-type.node.kubevirt.io/q35=true`.
+1. **OpenShift Virtualization running on the GPU nodes.** ✅ **Confirmed on the GPU test cluster** (2026-10-01): both H100 nodes report `kubevirt.io/schedulable=true` and `machine-type.node.kubevirt.io/q35=true`.
 
    ```bash
    oc get nodes -l nvidia.com/gpu.present=true \
@@ -203,9 +203,9 @@ Beyond `oc`, `virtctl`, `python3` and the OpenShift Virtualization install the r
      -o jsonpath='{.spec.features.attributes.kernel\.config.elements.AMD_IOMMU}'
    ```
 
-   On both the oac-dev and the jetty H100 nodes this returns `y`. **`CONFIG_AMD_IOMMU=y` means the driver is built in, and on AMD it initialises from the firmware IVRS table by default** — `amd_iommu=on` is the default, not an opt-in. So the expectation is that no kernel-argument change is needed at all.
+   On both the oac-dev and the the test cluster H100 nodes this returns `y`. **`CONFIG_AMD_IOMMU=y` means the driver is built in, and on AMD it initialises from the firmware IVRS table by default** — `amd_iommu=on` is the default, not an opt-in. So the expectation is that no kernel-argument change is needed at all.
 
-   ✅ **This has now been checked directly on `jetty`, and it holds.** Both H100 nodes report **103 IOMMU groups**, and their `/proc/cmdline` contains no `amd_iommu=` or `iommu=` argument of any kind. The IOMMU is on because the firmware says so, not because anyone asked for it. No kernel arguments, no MachineConfig, no reboots.
+   ✅ **This has now been checked directly on the GPU test cluster, and it holds.** Both H100 nodes report **103 IOMMU groups**, and their `/proc/cmdline` contains no `amd_iommu=` or `iommu=` argument of any kind. The IOMMU is on because the firmware says so, not because anyone asked for it. No kernel arguments, no MachineConfig, no reboots.
 
    The NFD route remains an indication rather than proof on an unknown cluster: an explicit `amd_iommu=off`, or the IOMMU disabled in the BIOS, would still leave zero groups and is invisible from the API. `vfio-manager` is the backstop — with the IOMMU off it fails loudly rather than mis-binding.
 
@@ -217,7 +217,7 @@ Beyond `oc`, `virtctl`, `python3` and the OpenShift Virtualization install the r
 
    `oac-dev-workload0` returns `External`, and `machineconfigs`/`machineconfigpools` are not served there. Kernel arguments for those workers live on the `NodePool` object in the **management** cluster, which a guest-cluster admin cannot reach — it is a platform-team request. `setup-passthrough.sh` detects which case it is and prints the applicable instructions.
 
-3. **The GPU Operator with `sandboxWorkloads.enabled`.** ✅ Already on in jetty's `gpu-cluster-policy`, set by `install-operators.sh`. On a cluster where it is off, `setup-passthrough.sh` turns it on, pinning `defaultWorkload: container` so that unlabelled nodes keep behaving exactly as they do today.
+3. **The GPU Operator with `sandboxWorkloads.enabled`.** ✅ Already on in the test cluster's `gpu-cluster-policy`, set by `install-operators.sh`. On a cluster where it is off, `setup-passthrough.sh` turns it on, pinning `defaultWorkload: container` so that unlabelled nodes keep behaving exactly as they do today.
 
 ## Setting a node up
 
@@ -258,7 +258,7 @@ oc process --local -f cpumanager-kubeletconfig.yaml -p MCP_NAME=gpu-virt | oc ap
 oc label node <node> node-role.kubernetes.io/gpu-virt=
 ```
 
-jetty's u16 uses a pool named `gpu-pinned`. The setting can stay when the node goes back to `container`; pods that are not Guaranteed QoS run on the shared CPUs as before.
+the test cluster's u16 uses a pool named `gpu-pinned`. The setting can stay when the node goes back to `container`; pods that are not Guaranteed QoS run on the shared CPUs as before.
 
 ---
 
@@ -312,11 +312,11 @@ The driver install is deliberately **not** in cloud-init. Inline `userData` is c
 
 This directly inverts what `../test-vm-migration.sh` proves for an ordinary VM. Everything that makes node maintenance survivable for a normal VM user — drains, upgrades, MachineConfig rollouts — hard-kills a GPU VM instead. That is a platform property, not a bug, but it needs saying out loud before anyone offers GPU VMs to researchers.
 
-**A third thing bites, and it is the one that stopped this run.** `containerDisk` is the obvious way to boot a VM on a cluster with no storage — the image is pulled by the node, nothing is provisioned, no PVC, no CDI. It does not work with PCI passthrough on CNV 4.22.9. Measured on `jetty` on 2026-10-01, isolated to a single variable: a `containerDisk` VM with no GPU boots and reports `Ready=True` on `moc-r4pcc02u16`; the identical VM with one `nvidia.com/GH100_H100_SXM5_80GB` added reproducibly hangs, virt-handler logging `containerdisk rootdisk still not ready after one minute` while the `volumerootdisk` sidecar has already exited 0 after ~6s saying its socket "does not exist anymore".
+**A third thing bites, and it is the one that stopped this run.** `containerDisk` is the obvious way to boot a VM on a cluster with no storage — the image is pulled by the node, nothing is provisioned, no PVC, no CDI. It does not work with PCI passthrough on CNV 4.22.9. Measured on the GPU test cluster on 2026-10-01, isolated to a single variable: a `containerDisk` VM with no GPU boots and reports `Ready=True` on `moc-r4pcc02u16`; the identical VM with one `nvidia.com/GH100_H100_SXM5_80GB` added reproducibly hangs, virt-handler logging `containerdisk rootdisk still not ready after one minute` while the `volumerootdisk` sidecar has already exited 0 after ~6s saying its socket "does not exist anymore".
 
 Ruled out, each by direct observation rather than reasoning: **memory** (reproduced at `MEMORY=2Gi`), **SELinux** (Enforcing, zero AVC denials on the node during the failure), and **QoS / ephemeral-storage eviction** (the pod is `Burstable` either way — this was my own hypothesis and it was wrong). The root cause is not known. What is known is that the combination does not work there, so a GPU VM needs a real PVC, which means a real StorageClass. `preflight.sh` now checks for one up front and `test-gpu-vm.sh` warns if you force `BOOT_MODE=containerdisk` with a GPU attached.
 
-## Result: proven on `jetty` (2026-10-20), again after the reinstall (2026-10-28); the first attempt, 2026-10-01
+## Result: proven on the GPU test cluster (2026-10-20), again after the reinstall (2026-10-28); the first attempt, 2026-10-01
 
 The 2026-10-20 run passed tiers 1 to 3 (status at the top of this page).
 After the reinstall, on u16 (2026-10-28): `test-gpu-vm.sh` with one GPU
@@ -326,7 +326,7 @@ was again `96.00.DA.00.17`. `../test-vm-storage.sh` passed 9 of 9 on
 `pure-fb-nfsv4` first. What follows is the first attempt, kept for what it
 ruled out.
 
-Run on 2026-10-01 against `jetty` (OpenShift Virtualization 4.22.9, GPU Operator 26.7.1, NFD 4.22.0, node `moc-r4pcc02u16`).
+Run on 2026-10-01 against the GPU test cluster (OpenShift Virtualization 4.22.9, GPU Operator 26.7.1, NFD 4.22.0, node `moc-r4pcc02u16`).
 
 **Established:**
 
@@ -336,7 +336,7 @@ Run on 2026-10-01 against `jetty` (OpenShift Virtualization 4.22.9, GPU Operator
 - IOMMU needed no intervention at all: 103 IOMMU groups on both workers, no `amd_iommu=` or `iommu=` anywhere in `/proc/cmdline`. See prerequisite 2.
 - `fips=1` is set on these nodes and did not impede the NVIDIA driver build, which was a plausible failure mode that simply did not materialise.
 
-**Not established then:** the guest never booted, so tiers 1–3 (does the guest see the card, load the driver, run CUDA) stayed open until 2026-10-20. At the time (2026-10-01) `jetty` had no working storage, so the DataVolume path could not provision a root disk, and the containerDisk path is incompatible with passthrough as described above. Storage has worked since 2026-10-02 (Pure FlashBlade via Portworx, now `nfs-over-tls`); the 2026-10-20 re-run booted from a DataVolume on it.
+**Not established then:** the guest never booted, so tiers 1–3 (does the guest see the card, load the driver, run CUDA) stayed open until 2026-10-20. At the time (2026-10-01) the GPU test cluster had no working storage, so the DataVolume path could not provision a root disk, and the containerDisk path is incompatible with passthrough as described above. Storage has worked since 2026-10-02 (Pure FlashBlade via Portworx, now `nfs-over-tls`); the 2026-10-20 re-run booted from a DataVolume on it.
 
 ---
 
@@ -402,7 +402,7 @@ NODE=moc-r4pcc02u16 APPLY=1 TARGET_WORKLOAD=container ./setup-passthrough.sh
 NODE=moc-r4pcc02u16 CONFIRM=yes-drain-this-node ./test-gpu-switch.sh
 ```
 
-Both nodes on `jetty` currently have zero GPU-holding pods, so the drain half of the measurement will be a floor — the cost on a node with real tenants on it will be higher, and the script times the drain separately for that reason.
+Both nodes on the GPU test cluster currently have zero GPU-holding pods, so the drain half of the measurement will be a floor — the cost on a node with real tenants on it will be higher, and the script times the drain separately for that reason.
 
 ---
 
@@ -417,10 +417,10 @@ Written down because they are the reason to run this at all, not afterthoughts.
 - **Can a tenant run pods on a GPU inside its own VM?** **Yes (2026-10-29).** `test-gpu-vm-pods.sh` on u16: a VM holding one passthrough H100 ran k3s v1.36.5 with NVIDIA's container toolkit and device plugin v0.17.1; the k3s node advertised `nvidia.com/gpu=1`, and a pod requesting it listed the H100 and passed CUDA vectorAdd. This is the shape of a tenant's own cluster on GPU VMs (a HyperShift KubeVirt NodePool would look the same inside the guest; not tested). The VM is the isolation boundary, so the VM clearing results below apply between tenants.
 - **Do pods in a GPU VM get bare-metal NVLink performance?** **Yes, with dedicated CPUs (2026-10-29).** The ai-uat-harness `chunked-prefill` (vLLM, tensor parallel over 4 GPUs, NCCL over NVLink) and `llm-d-local` (prefill/decode split, KV cache moved by NIXL over NVLink), 3 runs each, on u16 bare metal and in k3s inside a 4-GPU, 64-vCPU VM on u16. NVLink itself costs nothing in the VM: NCCL all-reduce 317-322 GB/s against 317, NIXL KV transfer 105-113 GB/s against 110-113, and GPU-to-GPU copies 130-133 GB/s on every path. Time between tokens was the same (4.1 and 6.0 ms means). Time to first token was 9-11% higher with shared vCPUs (221 against 203 ms, 446 against 400 ms) and matched with `dedicatedCpuPlacement` (204 and 407 ms). p90 tails varied as much between bare-metal runs as between paths. u15's all-reduce was 6% higher than u16's on bare metal, a difference between the nodes. Small all-reduces (64 KiB to 4 MiB) took 118-122 us when the 4 ranks ran on hyperthread siblings and 43-57 us on separate cores, as on bare metal: KubeVirt pins vCPU pairs to one host core's two threads, but with `cores: 64` the guest sees 64 single-thread cores and can put two busy ranks on one physical core. Giving the guest the real shape (`cores: 32, threads: 2`) did not stop it: 6 of 20 unpinned measurements still took about 120 us. Turning SMT off inside that guest (`echo off > /sys/devices/system/cpu/smt/control`, leaving one vCPU per physical core) did: 1 slow measurement in 24, against 3 in 24 on bare metal. Token speed and bandwidth were the same either way, so this matters only for latency-bound collectives; a VM that needs them should get twice the vCPUs it will use and run with SMT off. The VM's cores were also all on one socket while two of the four GPUs sit on the other; that cost nothing measurable here.
 - **Do images built for a host's pods work in a tenant's VM?** **Not always (2026-10-29).** In k3s in an Ubuntu 24.04 guest with NVIDIA's container toolkit, vLLM in `ghcr.io/llm-d/llm-d-cuda` (a RHEL image) failed at startup with `ld: cannot find -l:libcuda.so.1`: the toolkit mounts the driver libraries at Ubuntu's `/usr/lib/x86_64-linux-gnu`, where the image's runtime linker finds them but its compiler, which builds kernels at startup, does not. Setting `LIBRARY_PATH=/usr/lib/x86_64-linux-gnu` in the pod fixed it. A tenant's guest OS is part of what its images must work with; an RHCOS guest, as in a HyperShift KubeVirt NodePool, would likely avoid this (not tested).
-- **Does llm-d run on FIPS nodes?** **Not as shipped (2026-10-29).** On jetty (FIPS on), vLLM in `ghcr.io/llm-d/llm-d-cuda` v0.8.0 and v0.9.0 aborts at startup with `FATAL FIPS SELFTEST FAILURE`. The image's own OpenSSL is fine; the abort comes from the OpenSSL 1.1.1k bundled in the `opencv-python-headless` wheel (opencv/opencv-python#1191), loaded when vLLM imports `cv2`. Blocking `cv2` with a `sitecustomize.py` (`sys.modules["cv2"] = None`, from a ConfigMap on `PYTHONPATH`) lets it serve text models. Reported to llm-d. Any AI image on a compliant cluster should be checked for bundled crypto libraries, not only its system OpenSSL.
+- **Does llm-d run on FIPS nodes?** **Not as shipped (2026-10-29).** On the test cluster (FIPS on), vLLM in `ghcr.io/llm-d/llm-d-cuda` v0.8.0 and v0.9.0 aborts at startup with `FATAL FIPS SELFTEST FAILURE`. The image's own OpenSSL is fine; the abort comes from the OpenSSL 1.1.1k bundled in the `opencv-python-headless` wheel (opencv/opencv-python#1191), loaded when vLLM imports `cv2`. Blocking `cv2` with a `sitecustomize.py` (`sys.modules["cv2"] = None`, from a ConfigMap on `PYTHONPATH`) lets it serve text models. Reported to llm-d. Any AI image on a compliant cluster should be checked for bundled crypto libraries, not only its system OpenSSL.
 - **Can containers share a GPU without a licence?** **Yes (2026-10-28), with MIG.** u15 (container mode) labelled `nvidia.com/mig.config=all-1g.10gb`: the MIG manager split its 4 H100s into 28 slices of 10 GB and 16 SMs, and eight CUDA pods ran at once, each on its own slice (8 distinct MIG UUIDs over all four GPUs), all passing NVIDIA's `vectorAdd`. Reverted with `all-disabled`. With the ClusterPolicy's default `mig.strategy: single` a slice is advertised as plain `nvidia.com/gpu`, the same name as a whole GPU; only the node label (`NVIDIA-H100-80GB-HBM3-MIG-1g.10gb`) says otherwise. Billing per slice needs `mixed` (`nvidia.com/mig-1g.10gb`) or a collector that reads the label. `mixed` was not tried: it is a cluster-wide ClusterPolicy change.
 - **How long does the driver stack actually take to come back?** This is the number that decides whether node-level time-sharing is practical or whether GPU VM nodes should just be permanently dedicated. **About 1 minute to VMs and 3.5 minutes back, with no reboot (2026-10-29).** `test-gpu-switch.sh` on u15, with no GPU pods to drain: container GPUs withdrawn in 11s, vfio-manager running at 34s, all 4 passthrough GPUs advertised 11s later (57s in total); back to `container`, the passthrough resource went in 6s and all 4 container GPUs returned after 203s (210s in total). A container probe got a GPU before and after. This matches `scripts/gpu/gpu-switch-timing.sh` (73s / 208s). Draining real GPU workloads adds their shutdown time on top. The first run's timings were wrong: a node that has been in `vm-passthrough` before keeps the passthrough resource at 0, and the test took that for advertised; fixed.
-- **What is the CUDA bandwidth penalty, if any?** **About 8% on the same node (2026-10-26).** The tier-3 program (pageable host memory, 512 MiB host-to-device) gave 16.6–16.8 GB/s in a container on `moc-r4pcc02u15` (5 runs, 2026-10-20) and 15.09–15.42 GB/s in a VM on the same node (5 runs, 2026-10-26; nothing on jetty changed in between): 7–10%. VMs on `moc-r4pcc02u16` gave 15.4–15.7 GB/s (2026-10-20), about 7% against u15's containers. Same program throughout, but not the card's peak.
+- **What is the CUDA bandwidth penalty, if any?** **About 8% on the same node (2026-10-26).** The tier-3 program (pageable host memory, 512 MiB host-to-device) gave 16.6–16.8 GB/s in a container on `moc-r4pcc02u15` (5 runs, 2026-10-20) and 15.09–15.42 GB/s in a VM on the same node (5 runs, 2026-10-26; nothing on the test cluster changed in between): 7–10%. VMs on `moc-r4pcc02u16` gave 15.4–15.7 GB/s (2026-10-20), about 7% against u15's containers. Same program throughout, but not the card's peak.
 - **Does any of this survive a node reboot?** **Yes (2026-10-20).** After the MachineConfig rebooted both nodes, `u16` came back with its 4 GPUs on `vfio-pci` and `vfio_iommu_type1` loaded, and the four-VM run above passed on it.
 - **Is GPU memory cleared between tenants?** `test-gpu-memclear.sh` fills every GPU's memory with a pattern, stops the VM so the GPUs go back to the host, starts it and scans. A control scan without the reset shows whether the method can see leftovers at all. **Cleared (2026-10-20).** CUDA alone could not answer it: the guest's NVIDIA driver clears memory before handing it out. So `pramin.py` reads memory through BAR0's PRAMIN window, bypassing the driver. With the pattern held on all 4 GPUs, it found the pattern in 98.7% of sampled words (the rest are driver-reserved). The VM was then stopped mid-hold, as a tenant's VM would be, and started with the NVIDIA driver blocked from loading: every sampled word on every GPU read zero. **Repeated in a new VM (2026-10-26):** with `HANDOFF=new-vm`, VM A (pattern in 5,111,808 of 5,177,344 sampled words on each GPU) was deleted with its disk, and a new VM in a second project, with no GPU driver loaded, logged or bound, took the same four GPUs: every sampled word read zero. A second run added a positive control: a value written through the same window to 4 KiB of every GiB read back on all four GPUs, so the scan reached memory and its zeros are real. Firmware `96.00.DA.00.17`. What it ran on: memclear-record.md, which also says what it does not show. Limits: 256 KiB sampled per GiB, not every byte; one node, one firmware. **Repeated after the reinstall (2026-10-28)**, on kernel `687.46.1`, with the same numbers and the positive control. **Repeated on compliant-dev-workload0 (2026-12-09)**, on the same node (`a0-88-c2-27-c0-d4`), kernel `687.65.1`, OpenShift 4.22.22: same numbers, positive control included. The acceptance suite compares that record with every passthrough node.
 - **What clears it?** **The reset vfio does when a VM lets go (2026-10-28).** `HANDOFF=host` reads the GPUs from the host, in a privileged debug pod, between stopping the VM and starting it again. With the pattern held when the VM stopped, the host read zero in every sampled word on all four GPUs, values it wrote through the same window read back (80,896 of 80,896 each), and the window register was back at its power-on value (`0x00000000`, from the driver's `0x0013e960`). So memory is clear before any next VM opens the GPUs. vfio also suspends an idle GPU to D3hot, where reads fail slowly (the first host read never finished); `HOST_AWAKE=1` holds runtime power management on from before the stop, and with the GPUs in D0 throughout, memory was still clear: the reset (`flr`, then `bus`) does it, not the suspend. Whether the H100's firmware clears memory on every function-level reset, and whether that is guaranteed, is NVIDIA's to say: PCIe does not require it.
@@ -434,4 +434,4 @@ Written down because they are the reason to run this at all, not afterthoughts.
   | MPS ×4 (3 holders) | No | Yes: 59,004 MiB in use | **Yes: all 3 died** with the neighbour's `cudaErrorIllegalAddress` | Memory and compute caps |
 
   Memory never leaks: every allocation is zeroed by the driver. The differences are side channels and availability. MPS runs every pod on a GPU through one server, so a fatal fault in one kills them all, as NVIDIA documents. Pods on other GPUs were unaffected in every case. So between tenants: MIG slices or whole GPUs; time-slicing and MPS only within one tenant.
-- **Can a pod use a GPU it did not request?** **On a default GPU Operator install, yes; jetty's is now set so it cannot (2026-10-29).** With the container toolkit's defaults, an unprivileged pod could use GPUs it never requested, outside the device plugin, quotas and billing, including GPUs and MIG slices other pods held. Setting `ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED=false` in the ClusterPolicy's `toolkit.env`, as NVIDIA advises for multi-tenant clusters, closed it on jetty; pods requesting GPUs still got them (through CDI). **Not specific to jetty's hand install:** on oac-dev-workload0, whose GPU Operator is deployed by Argo CD from the oac-apps chart, a tenant with only `edit` in its own project listed all four of a node's H100s, with none requested. As a backstop, an admission policy now rejects pods using the GPU Operator's `nvidia*` RuntimeClasses outside its namespace (only the operator's own pods use them; on jetty, server dry-runs denied tenants and admitted the operator and normal GPU pods). Both are in oac-apps PR #208, merged 2026-10-29. Once Argo CD synced it to oac-dev-workload0, the same tenant's pod was rejected at creation by the policy. `test-gpu-unrequested.sh` checks a cluster still has both. jetty, installed by hand, had only the toolkit setting until the chart's policy was applied there too (2026-10-29); the test now passes there with every `nvidia*` RuntimeClass rejected. Every GPU cluster with more than one tenant needs them.
+- **Can a pod use a GPU it did not request?** **On a default GPU Operator install, yes; the test cluster's is now set so it cannot (2026-10-29).** With the container toolkit's defaults, an unprivileged pod could use GPUs it never requested, outside the device plugin, quotas and billing, including GPUs and MIG slices other pods held. Setting `ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED=false` in the ClusterPolicy's `toolkit.env`, as NVIDIA advises for multi-tenant clusters, closed it on the test cluster; pods requesting GPUs still got them (through CDI). **Not specific to the test cluster's hand install:** on oac-dev-workload0, whose GPU Operator is deployed by Argo CD from the oac-apps chart, a tenant with only `edit` in its own project listed all four of a node's H100s, with none requested. As a backstop, an admission policy now rejects pods using the GPU Operator's `nvidia*` RuntimeClasses outside its namespace (only the operator's own pods use them; on the test cluster, server dry-runs denied tenants and admitted the operator and normal GPU pods). Both are in oac-apps PR #208, merged 2026-10-29. Once Argo CD synced it to oac-dev-workload0, the same tenant's pod was rejected at creation by the policy. `test-gpu-unrequested.sh` checks a cluster still has both. The test cluster, installed by hand, had only the toolkit setting until the chart's policy was applied there too (2026-10-29); the test now passes there with every `nvidia*` RuntimeClass rejected. Every GPU cluster with more than one tenant needs them.

@@ -20,30 +20,29 @@ export KUBECONFIG=...
 | `--functional` | `../vms/test-vm.sh`, `test-vm-storage.sh`, `test-vm-migration.sh` in a throwaway project |
 | `--gpu` | `test-gpu-pod.sh` (a CUDA sample in a pod) and `../vms/gpu/test-gpu-vm.sh` (CUDA in a VM) |
 
-Results, read-only (2026-10-26): jetty 32 PASS, 0 FAIL, 0 WARN, after
-the GPU firmware went into `../vms/gpu/memclear-record.md`; nist-dev-infra
-6 PASS, 0 FAIL (no VMs or GPUs there, so those sections skip). Just after a
+Results, read-only (2026-10-26): 32 PASS, 0 FAIL, 0 WARN on a hub with
+GPUs; 6 PASS, 0 FAIL on one with no VMs or GPUs (those sections skip). Just after a
 GPU node returns to container mode the ClusterPolicy can read `notReady`
 for a few minutes while its DCGM exporter restarts: rerun, don't chase it.
 
-Earlier, on jetty (2026-10-20): `--functional` passed all three VM tests,
+Earlier, on the GPU test cluster (2026-10-20): `--functional` passed all three VM tests,
 and `--gpu` ran CUDA in a pod and in a VM (about 10 minutes of GPU time).
 The billing check then failed only because the VM's project was still
 being deleted; the suite now waits for deletion first, which has not yet
 been re-run. Not yet run on a hosted spoke. Checks that need a debug pod
 report WARN where a spoke does not allow one.
 
-The rest of this page is `verify.sh`, jetty's own regression net, whose
+The rest of this page is `verify.sh`, a regression net whose
 generic checks the acceptance suite reuses.
 
-## jetty: `verify.sh`
+## `verify.sh`
 
 *Last result (2026-10-26): 67 PASS / 0 FAIL / 2 WARN, the two below, on
-jetty's first install. jetty was reinstalled on 2026-10-28 without the
-hardening these tests check, so most of them fail there now. A hub
-version is still to write (BUILD.md (`oac-infra/compliance/docs/BUILD.md`) Part 1 §7).*
+the GPU test cluster's first install. That cluster was reinstalled on
+2026-10-28 without the hardening these tests check, so most of them fail
+there now. Each cluster keeps its own baseline (see Baseline).*
 
-A regression net for `jetty`, covering compliance posture, FIPS, RHACS, and
+A regression net for a standalone cluster or hub, covering compliance posture, FIPS, RHACS, and
 **both GPU modalities**.
 
 ## Why it exists
@@ -57,8 +56,7 @@ broke, rather than hoping.
 ## Usage
 
 ```sh
-export KUBECONFIG=/path/to/kubeadmin-jetty    # see ../JETTY.md § Prerequisites
-                                              # or any hub, e.g. ~/kubeadmin-compliant-dev-infra (#777)
+export KUBECONFIG=/path/to/kubeadmin-<cluster>   # a standalone cluster or any hub (#777)
 
 ./verify.sh                  # everything (read-only, ~2 min)
 ./verify.sh -t t06,t07       # just the GPU checks
@@ -107,7 +105,7 @@ with the hub's kubeconfig as well, or they are skipped:
 | T-13 | Storage traffic encrypted | `tlshd` Ready on every eligible node, every NFS StorageClass (one with `nfsvers` or the `pure_file` backend) requests `xprtsec=tls`, and reports the TLS-vs-cleartext mount ratio. **The only check for this** — no scanner inspects CSI mount options. |
 | T-14 | etcd backups running | CronJob present and not suspended, newest **successful** job ≤ `BACKUP_MAX_AGE_HOURS` (26) old, backup PV `Retain`. Reads job completion times, not `lastSuccessfulTime`, so manual runs count. No scanner checks for backups at all. A hosted cluster's etcd runs on the hub: the same checks on the hub's `etcd-backup-<cluster>` CronJob. |
 | T-15 | Effective TLS | Handshakes against the API server, ingress, OAuth and every kubelet (`../lib/tls-probe.py`). PASS only if TLS 1.3 and TLS 1.2 ECDHE+AES-GCM are accepted and TLS 1.0/1.1, CBC, ChaCha20 and static-RSA are **refused by the server**. A probe that could not be made is a WARN, never a PASS. Config checks cannot see this; only a handshake shows what FIPS actually leaves on offer. |
-| T-16 | File integrity monitoring | The `all-nodes` FileIntegrity is Active, every node's AIDE result is `Succeeded`, and the `file-integrity` alert rule exists. FAIL names the node; an intended change needs a per-node re-init (see `manifests/20-*`). Negative-tested with a canary file in `/etc` on a master. |
+| T-16 | File integrity monitoring | The `all-nodes` FileIntegrity is Active, every node's AIDE result is `Succeeded`, and the `file-integrity` alert rule exists. FAIL names the node; an intended change needs a per-node re-init (see `tools/aide-reinit.sh`). Negative-tested with a canary file in `/etc` on a master. |
 | T-17 | No GPU claimed (billing) | GPUs on MOC are billed while claimed. FAILs on any non-terminal pod requesting an `nvidia.com/*` resource (pending included), any Deployment/StatefulSet/DaemonSet/Job/CronJob template requesting one (a template at 0 replicas claims tomorrow), any VM/VMI with a GPU or host device, and any GPU node whose own allocation count is non-zero. `GPU_CLAIM_ALLOW_NS=<regex>` downgrades approved namespaces to WARN; the GPU operator's seconds-long CUDA validator is always a WARN. Logic in `../lib/gpu-claims.py`; negative-tested offline with synthetic objects (no real GPU claimed). |
 | T-18 | Operators claim FIPS support | Every installed operator's CSV must carry `features.operators.openshift.io/fips-compliant=true`, or be listed in `operator-fips-accepted.txt`, which makes it a WARN (a recorded gap needing a decision). Any other unflagged operator FAILs, so a new one cannot slip in. The Compliance Operator's scans do not look at installed operators. Record and decisions: `operator-fips-inventory.md`. Negative-tested by dropping an entry from the list. |
 | T-19 | Local disks encrypted (3.13.16) | Every LUKS device on every node is LUKS2 with at least one Tang binding, and no disk or partition holds an unencrypted filesystem (boot and EFI partitions excepted). Skipped on KubeVirt hosted clusters, whose disks are the hypervisor's. |
@@ -124,7 +122,6 @@ with the hub's kubeconfig as well, or they are skipped:
 | T-34 | ACS operator RBAC (RHSB-2026-022) | `rhacs-require-cluster-privileges` (ValidatingAdmissionPolicy and binding) must exist, so only a caller that can list all Secrets and update all Deployments can write SecuredCluster or Central. Missing is FAIL; a binding that only audits or warns is WARN. Skipped where the ACS operator is not installed. |
 | T-35 | ACS resources tainted | No `SecuredCluster` or `Central` has `Tainted=True` (the operator found the default edit or admin ClusterRole able to create one, RHSB-2026-022, and deployed nothing). FAIL on any. Skipped where the ACS operator is not installed. Recovery is `HUB-AND-CLUSTER-RUNBOOK.md` 4.11a. |
 | T-36 | Node network (runbook 6.3, 13.6) | Every node has exactly one IPv4 default route, via `br-ex`. On a node with a `br-storage` NodeNetworkConfigurationPolicy, the `br-storage` bridge must exist with a physical uplink (not only veths), an IPv4 address, and `ipv4.never-default` and `ipv4.ignore-auto-dns` both `yes`; an empty bridge is up and reaches nothing. A bridge on a node with no such policy (a hub's masters carry empty ones) is noted and not checked. Nameserver counts are not checked: they are 1 to 3 on healthy nodes. Skipped on KubeVirt hosted clusters. Runs off the node probe, so it adds no `oc debug`. |
-| T-12 | GPU switch is delegated & constrained | `gpu-modality-switcher` can patch only the GPU nodes (verified by SubjectAccessReview), cannot touch masters or delete nodes, and the admission policy exists. WARNs while the policy is non-enforcing. |
 
 ### Unit tests — no cluster needed
 
@@ -160,9 +157,8 @@ lockout protection is not protection.
 
 ## Baseline
 
-`baseline-fail-counts.txt` records jetty's expected compliance FAIL counts
-per scan; any other cluster uses `baseline-<cluster>.txt`, named from its API
-host (compliant-dev-infra: `baseline-compliant-dev-infra.txt`, 2026-11-19,
+`baseline-<cluster>.txt` records a cluster's expected compliance FAIL counts
+per scan, named from its API host (compliant-dev-infra: `baseline-compliant-dev-infra.txt`, 2026-11-19,
 5 FAILs from 3 known rules; see its RUNBOOK section 2.9).
 T-03 fails if any scan regresses above it. **Re-save it after each remediation
 stage**, once you have confirmed the new numbers are the ones you wanted:
@@ -196,9 +192,8 @@ Progression:
 
 Stage 3 (2026-10-08) took platform to 5 / 18 and `ocp4-moderate-node-*` to
 0 / 0; the AC-8 notice then took moderate to 16, and NetworkPolicies took
-platform to 4 / 15. The platform scans are now named `jetty-ocp4-cis` and
-`jetty-ocp4-moderate`, because they run TailoredProfiles. The baseline file
-uses the new names.
+platform to 4 / 15. The platform scans are now named `<cluster>-ocp4-cis` and
+`<cluster>-ocp4-moderate`, because they run TailoredProfiles.
 
 **Node failures: 377 -> 10 -> 4 -> 2.** The two survivors are one rule on
 both pools, `sshd-limit-user-access`, which offers no remediation.
@@ -252,16 +247,13 @@ Current state: **67 PASS, 0 FAIL, 2 WARN** (2026-10-26).
   security build newer than the certified `3.0.7-395c1a240fbfffd8`
   (`fips-cmvp-certificates.md`). Normal for a current release; it goes in the
   SSP, not the cluster.
-- **T-12** — the GPU-switch admission policy is in `Warn`+`Audit`, not `Deny`.
-  Deliberate: enforcing a node admission policy before an identity provider
-  exists risks locking yourself out. Switch to `Deny` once an IdP is in place.
 
-T-10 no longer warns: `allowedRegistries` is set (`manifests/14-*`), and T-10
-now checks every in-use registry against it. Its blind spot is that it only
-sees **running** containers — a registry used only by a CronJob, a
-scaled-to-zero workload, an operator's `relatedImages` or an ImageStream will
-not appear. Inventory those too before editing the allowlist (the manifest
-header lists what was checked).
+T-10 no longer warns: `allowedRegistries` is set (the `platform-hardening`
+chart's `imageConfig`), and T-10 now checks every in-use registry against
+it. Its blind spot is that it only sees **running** containers — a registry
+used only by a CronJob, a scaled-to-zero workload, an operator's
+`relatedImages` or an ImageStream will not appear. Inventory those too
+before editing the allowlist.
 
 ## Gotchas baked into these scripts
 
@@ -278,7 +270,7 @@ use, and listed together so nobody reintroduces them:
    can read as "nothing wrong". Pod readiness is checked with `awk`.
 3. **`oc auth can-i --as/--as-group` lies** about impersonated group
    membership — it returned "no" for permissions a `SubjectAccessReview`
-   confirmed as allowed. T-12 uses SubjectAccessReview, which is authoritative.
+   confirmed as allowed. Use a SubjectAccessReview, which is authoritative.
 4. **Rescan: annotate the `ComplianceScan`, not the `ComplianceSuite`.**
    `oc annotate compliancesuite <name> compliance.openshift.io/rescan=` is
    accepted and then **silently ignored** — the annotation just sits there
