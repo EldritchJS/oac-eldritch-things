@@ -1076,6 +1076,27 @@ curl -sk -u root:$PW -X POST $B/Actions/ComputerSystem.Reset \
 - This destroys the mirror. Do it before the wipe, so both disks get
   wiped and recorded.
 
+**Putting the mirror back** (node off, both disks are about to be erased).
+Copy the settings from a node that still has its volume: read
+`Slot7_CurrentVDName`, `CurrentVDRAIDLevel` and `CurrentVDStripeSize` from
+its `/Bios`. The SD530s here are `VD_R1_1`, RAID1, 64K, 447GB.
+
+```
+curl -sk -u root:$PW -X PATCH $B/Bios/Pending -H 'Content-Type: application/json' \
+  -d '{"Attributes":{"M2MirroringKitConfigurationUtility__Slot7_Name":"VD_R1_1",
+  "M2MirroringKitConfigurationUtility__Slot7_RAIDLevel":"RAID1",
+  "M2MirroringKitConfigurationUtility__Slot7_StripeSize":"StripeSize_64K",
+  "M2MirroringKitConfigurationUtility__Slot7_Create":"Yes"}}'
+curl -sk -u root:$PW -X POST $B/Actions/ComputerSystem.Reset \
+  -H 'Content-Type: application/json' -d '{"ResetType":"On"}'   # or ForceRestart
+```
+
+It is applied at POST (about a minute). `Create` goes back to `No` by
+itself, and `CurrentVDName`, `CurrentVDRAIDLevel`, `CurrentVDState` and
+`CurrentVDCapacity` fill in (`VD_R1_1`, `RAID1`, `Functional`, `447GB`).
+Without these attributes the defaults would build a RAID0 named `New_VD`.
+Tried on U19-N02 on 2026-12-18. The node has no OS then, so power it off.
+
 **Reused data disks can carry old RAID metadata.** Turning RAID off in the
 BIOS leaves whatever metadata the disks already hold, and Linux assembles
 it. On 2026-12-14 T-19 failed on `MOC-R4PCC06U03-N04` for this reason: its
