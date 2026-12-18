@@ -216,6 +216,8 @@ Expect: two known rules, `cluster-wide-proxy-set` and `configure-network-policie
 
 ## C. A worker added to a hub
 
+The long form of this part, one action per step, is [STEPS-HUB-WORKER.md](STEPS-HUB-WORKER.md).
+
 Add the new node before retiring any old one.
 
 - [ ] **C1. Name it in the three lists and merge** (13.1): `vars.yml` (oac-infra), `portworx.yaml` `nodes:` (oac-apps), the hardware table. Merge **before** it boots. Then:
