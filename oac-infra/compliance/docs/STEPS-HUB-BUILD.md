@@ -424,8 +424,7 @@ BMC_PASSWORD='<...>' \
   ansible-playbook boot-image.yaml -l <hub with underscores>_compute
 ```
 
-**Always `-l <group>`.** oac-apps's `docs/hardware-inventory-and-configuration.md`
-runs it that way, and the playbook runs on every host it is given. Set the password without echoing it, from your password file, and never put it
+**Always `-l <group>`.** The playbook runs on every host it is given. Set the password without echoing it, from your password file, and never put it
 in a file or a ticket: `read -rs BMC_PASSWORD; export BMC_PASSWORD`, then run
 the playbook without the `BMC_PASSWORD=` prefix shown here. The playbook
 powers each node off, mounts the ISO as virtual media, and sets a one-time

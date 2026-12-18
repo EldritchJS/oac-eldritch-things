@@ -314,8 +314,7 @@ it, build a fresh one.
 ### 4.3 Boot, and the first checks
 
 Point the hub's groups in `00hosts.yaml` at
-`http://<boot-server>/boot/<hub>-agent.x86_64.iso` and boot all six
-(`docs/hardware-inventory-and-configuration.md`, "Boot configuration"),
+`http://<boot-server>/boot/<hub>-agent.x86_64.iso` and boot all six,
 each BMC password group in its own run. Then wait. `wait-for` does not
 need FIPS, so the plain `openshift-install` of the same version works
 from a laptop on the VPN:
