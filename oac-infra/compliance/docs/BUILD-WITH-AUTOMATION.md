@@ -95,7 +95,7 @@ The runbook's section 13, in order. Add the new node before retiring the old.
 A hosted cluster whose workers are KubeVirt VMs on a hypervisor cluster (andalusia
 on compliant-dev-workload0). Only after the hub **and the hypervisor** pass
 `verify.sh`. No switch, `oac-infra` or wipe steps: the workers are VMs. The long
-form is STEPS-VM-HOSTED-CLUSTER.md (`oac-apps/compliance/docs/STEPS-VM-HOSTED-CLUSTER.md`).
+form is [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
 
 | # | Step | How |
 |---|---|---|

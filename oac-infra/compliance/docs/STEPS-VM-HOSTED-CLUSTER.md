@@ -8,7 +8,7 @@
 > will turn the compliance parts on. (The one place this document departs from
 > that list is the workers' disk encryption, step 5.)
 
-The long version of Part D of BUILD-CHECKLIST.md (`oac-infra/compliance/docs/BUILD-CHECKLIST.md`): a hosted
+The long version of Part D of [BUILD-CHECKLIST.md](BUILD-CHECKLIST.md): a hosted
 cluster whose workers are **KubeVirt VMs** running on another cluster, the
 **hypervisor**, instead of bare-metal nodes. `andalusia` is the example: its
 control plane is on `compliant-dev-infra`, its workers are VMs on
@@ -17,7 +17,7 @@ document covers only what differs from
 [STEPS-HOSTED-CLUSTER.md](STEPS-HOSTED-CLUSTER.md), and sends you back to it for
 the rest. One step is one action in one place. Each says **Where**, **Do** and
 **Done when**. The reasons are in
-HUB-AND-CLUSTER-RUNBOOK.md (`oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`) sections 6.7, 7 and the
+[HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md) sections 6.7, 7 and the
 KubeVirt section after it, and the failure stories in its section 9.
 
 **This has not been followed cold.** It was written from the runbook, andalusia's

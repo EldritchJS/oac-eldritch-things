@@ -7,14 +7,14 @@
 > compliance marker or encryption, are not covered, and following these steps
 > will turn the compliance parts on.
 
-The second half of Part A of BUILD-CHECKLIST.md (`oac-infra/compliance/docs/BUILD-CHECKLIST.md`). It
-starts where STEPS-HUB-BUILD.md (`oac-infra/compliance/docs/STEPS-HUB-BUILD.md`) ends: a hub that is
+The second half of Part A of [BUILD-CHECKLIST.md](BUILD-CHECKLIST.md). It
+starts where [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) ends: a hub that is
 installed, running Argo CD and serving storage over TLS, with the compliance
 marker merged and both machine config pools **paused**. It ends with the
 hub's baseline scan results and a clean `verify.sh`, which is the gate for
 putting any hosted cluster on it. One step is one action in one place. Each
 says **Where**, **Do** and **Done when**. The reasons are in
-HUB-AND-CLUSTER-RUNBOOK.md (`oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`) sections 4.10 to 4.14;
+[HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md) sections 4.10 to 4.14;
 section numbers like 4.11a are its.
 
 **This one has not been followed cold.** It was written from the runbook, the
@@ -80,7 +80,7 @@ compliance-operator tailoring in particular decides which rules count as
 failures in step 8.
 
 **Done when:** each file is correct for this hub and the PR is merged. The
-oac-apps commit rules are in STEPS-HUB-WORKER.md (`oac-infra/compliance/docs/STEPS-HUB-WORKER.md`) step 6.
+oac-apps commit rules are in [STEPS-HUB-WORKER.md](STEPS-HUB-WORKER.md) step 6.
 
 ## Step 3. Agree a time, check the hub's health, and unpause the pools
 

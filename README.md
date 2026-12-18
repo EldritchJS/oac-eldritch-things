@@ -9,18 +9,18 @@ The rule used: **`oac-infra` holds what is done once, or to bare metal.
 
 | Repo | `compliance/` holds | Why there |
 |---|---|---|
-| `oac-infra` | `docs/`: the hub and cluster runbook, `BUILD.md`, the build checklist, the build-with-automation overview, build requirements, the runbook-automation audit, hub build steps, hub worker steps | Building a hub, and adding a worker to one, happens once per hub and touches hardware, boot media and switches. |
+| `oac-infra` | `docs/`: the hub and cluster runbook, `BUILD.md`, the build checklist, the build-with-automation overview, build requirements, the runbook-automation audit, and all five `STEPS-*` lists (hub build, hub worker, hub compliance, hosted cluster, VM-backed hosted cluster) | Every build procedure in one place. Building a hub or a cluster is mostly one-time work, including requests no tool makes (DNS, Keycloak, switch ports). |
 | | `tools/`: `bmc-node.sh`, `approve-node-csrs.sh` (and its test), `retire-workers.sh`, `check-node-lists.py` | They act on nodes, BMCs and the node lists `oac-infra` already holds. |
-| `oac-apps` | `docs/`: hosted-cluster steps, VM-backed hosted-cluster steps, hub compliance steps, `EXCEPTIONS.md`, and the readmes for the tests and VM checks | Making a cluster compliant, and keeping it so, is repeated for every cluster. |
+| `oac-apps` | `docs/`: `EXCEPTIONS.md` and the readmes for the tests and VM checks | They describe what the charts leave out and how the checks work. |
 | | `tools/aide-reinit.sh` | AIDE is an `oac-apps` compliance component. |
 | | `tests/`, `lib/`, `manifests/`, `vms/` | `verify.sh` is run against every cluster, with its accepted lists and baselines. |
 
 ## Judgment calls
 
-- **The runbook and build documents are in `oac-infra`** because most of their
-  steps are the one-time hub build, but they also cover hosted clusters and
-  compliance, which are `oac-apps` topics. `EXCEPTIONS.md` is in `oac-apps`
-  because it describes what the charts leave out.
+- **All procedures are in `oac-infra`**, including the hosted-cluster and
+  compliance steps, so the runbook, checklist and step lists stay together and
+  link to one another. `EXCEPTIONS.md` is in `oac-apps` because it describes
+  what the charts leave out.
 - **Links between the two halves** are plain text naming the other repo's path
   (for example `oac-apps/compliance/tests/verify.sh`), not links, since a link
   cannot cross repos.

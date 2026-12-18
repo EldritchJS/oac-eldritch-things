@@ -48,7 +48,7 @@ for r in oac-apps oac-infra; do [ -d "$OAT/$r/.git" ] && echo "ok   $r" || echo 
 
 ## A. A hub
 
-The long form of this part, up to a working hub, is [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) (steps A1 to A13 here). The rest of the hub (node hardening, AIDE, ACS, the etcd backup record, the scans) is STEPS-HUB-COMPLIANCE.md (`oac-apps/compliance/docs/STEPS-HUB-COMPLIANCE.md`) (A14 to A18).
+The long form of this part, up to a working hub, is [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) (steps A1 to A13 here). The rest of the hub (node hardening, AIDE, ACS, the etcd backup record, the scans) is [STEPS-HUB-COMPLIANCE.md](STEPS-HUB-COMPLIANCE.md) (A14 to A18).
 
 ### Before the hardware
 
@@ -186,7 +186,7 @@ Expect: every FAIL fixed or in the known list (4.14). Save the first results as 
 
 ## B. A hosted workload cluster
 
-The long form of this part, one action per step, is STEPS-HOSTED-CLUSTER.md (`oac-apps/compliance/docs/STEPS-HOSTED-CLUSTER.md`).
+The long form of this part, one action per step, is [STEPS-HOSTED-CLUSTER.md](STEPS-HOSTED-CLUSTER.md).
 
 Only after the hub passes A18.
 
@@ -302,7 +302,7 @@ KUBECONFIG=$HUB $R delete-node <node> --apply
 
 ## D. A VM-backed hosted cluster
 
-The long form of this part is STEPS-VM-HOSTED-CLUSTER.md (`oac-apps/compliance/docs/STEPS-VM-HOSTED-CLUSTER.md`).
+The long form of this part is [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
 Only after the hub **and the hypervisor** pass `verify.sh`. There are no switch,
 `oac-infra`, wipe or Agent steps: the workers are VMs.
 
