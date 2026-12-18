@@ -25,7 +25,7 @@ roles), `Retain` on the etcd-backup volume, and removing kubeadmin.
 
 Tools used (this repo's `tools/` unless noted):
 `bmc-node.sh`, `approve-node-csrs.sh`, `retire-workers.sh`,
-`aide-reinit.sh`, `check-node-lists.py`, `oac-apps-precheck.sh`; in oac-infra
+`aide-reinit.sh`, `check-node-lists.py`; in oac-infra
 `hub-images/build.sh`, `hub-images/render-lvms-disk-mc.py` and the `wipe/`
 image; in oac-apps `bootstrap/` and `scripts/`.
 
@@ -40,7 +40,7 @@ image; in oac-apps `bootstrap/` and `scripts/`.
 | A5 | Boot the nodes and wait | **By hand:** point `00hosts.yaml` at the ISO and run the boot playbook (4.3). Then `openshift-install agent wait-for install-complete --dir output/<hub>/work` |
 | A6 | First checks: FIPS, LUKS and Tang on every disk | **Automated.** `bootstrap/verify-compliance-hub.sh` (replaces the hand commands in 4.3 and 4.4) |
 | A7 | Service account issuer and OIDC keys | **Automated, with a decision.** `bootstrap/setup-oidc.sh -f`, which asks before it sets the issuer (4.5). The key upload itself stays manual-by-policy |
-| A8 | The hub's values and the compliance marker, one oac-apps PR | **By hand** (4.6, 4.10): copy compliant-dev-infra's, change names and networks. Run `tools/oac-apps-precheck.sh` before pushing |
+| A8 | The hub's values and the compliance marker, one oac-apps PR | **By hand** (4.6, 4.10): copy compliant-dev-infra's, change names and networks. |
 | A9 | Bootstrap Argo | **Automated.** `bootstrap/setup-gitops.sh`, then `helm template bootstrap ./bootstrap --set hubName=<hub> \| oc apply -f -` (4.7) |
 | A10 | Storage is TLS only, before any volume | **Automated check.** `compliance/tests/hub-preflight.sh <hub>`, every check PASS (4.8) |
 | A11 | ACS: init bundle, taint workaround, SecuredCluster | **Automated:** `HUB_KUBECONFIG=$HUB KUBECONFIG=$HUB CLUSTER_NAME=<hub> bootstrap/setup-acs.sh`. Otherwise by hand, 4.11 and 4.11a |

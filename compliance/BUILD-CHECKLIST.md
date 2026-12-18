@@ -103,12 +103,7 @@ KUBECONFIG=$HUB AWS_PROFILE=$CO CLUSTER_NAME=<hub> bootstrap/setup-oidc.sh -f
 ```
 Answer yes when it asks to set the issuer. Expect: `kube-apiserver` Available, not Progressing (about 20 minutes). Then merge the moc-aws PR from 3.
 
-- [ ] **A11. The hub's values**, one oac-apps PR: `values/<hub>/local-cluster/*.yaml` and `hosted-clusters/<hub>/compliance.yaml`, the marker. **By hand**, 4.6 and 4.10; copy compliant-dev-infra's. Before pushing:
-
-```
-$OAT/oac-eldritch-things/tools/oac-apps-precheck.sh
-```
-Expect: all that ran passed.
+- [ ] **A11. The hub's values**, one oac-apps PR: `values/<hub>/local-cluster/*.yaml` and `hosted-clusters/<hub>/compliance.yaml`, the marker. **By hand**, 4.6 and 4.10; copy compliant-dev-infra's. Expect: the PR's checks pass.
 
 - [ ] **A12. Bootstrap Argo:**
 

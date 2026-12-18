@@ -48,7 +48,7 @@ Everything the checklist calls with `$OAT/oac-eldritch-things/`:
 |---|---|---|---|
 | Node and BMC tools | `tools/bmc-node.sh`, `approve-node-csrs.sh`, `retire-workers.sh`, `aide-reinit.sh` | `oc`, `jq`, `curl` | Self-contained. No other file needed |
 | List check | `tools/check-node-lists.py` | reads oac-infra and oac-apps | Defaults point at `~/oat/oac-apps` and `~/oat/oac-infra`; the build docs pass the paths explicitly |
-| oac-apps pre-push check | `tools/oac-apps-precheck.sh` | oac-apps | Its header names this repo's path; it is an oac-apps tool |
+| oac-apps pre-push check | `tools/oac-apps-precheck.sh` | oac-apps | Jason's own dev tool. No build needs it, and others need not use it, so it stays here |
 | Acceptance checks | `compliance/tests/verify.sh`, `hub-preflight.sh` | `compliance/lib/` (`tls-probe.py`, `gpu-claims.py`), `compliance/manifests/`, `compliance/NFS-TLS.md`, `compliance/vms/` | **Not self-contained.** `verify.sh` reads siblings by relative path, so `tests/` cannot move alone |
 | Accepted-exception lists | `compliance/tests/*-accepted.txt`, `baseline-*.txt` | read by `verify.sh` | Evidence, not code. These are what "known and accepted" means |
 | The procedure | `compliance/HUB-AND-CLUSTER-RUNBOOK.md`, `BUILD.md`, `RUNBOOK-AUTOMATION.md` and the two build documents | none | The runbook links to 8 other documents here (`compliant-dev-infra/RUNBOOK.md`, `NFS-TLS.md`, `MONITORING-PLAN.md`, and others) |
@@ -65,14 +65,14 @@ with CCI-MOC as `upstream`; the merged PRs are on CCI-MOC.
 | Goes to | What | Why |
 |---|---|---|
 | `oac-infra` | `bmc-node.sh`, `retire-workers.sh`, `approve-node-csrs.sh`, `check-node-lists.py` | They act on nodes and on the node lists that `oac-infra` already holds. `oac-infra` already has `scripts/` and `docs/` |
-| `oac-apps` | `aide-reinit.sh`, `oac-apps-precheck.sh` | AIDE is an oac-apps compliance component; the precheck is for oac-apps PRs and its commitlint rules |
+| `oac-apps` | `aide-reinit.sh` | AIDE is an oac-apps compliance component |
 | `oac-apps` `docs/` | the runbook, and the two build documents | `oac-apps` already has `docs/hub-cluster-deployment.md` and `workload-cluster-deployment.md`, and the runbook's own header points at the second. They would need merging with it, not dropping beside it |
 | `oac-apps` or the harness | `verify.sh` and its siblings | The AI UAT harness (CCI-MOC/ai-uat-harness) is meant to replace `verify.sh`; every check fix is meant to go to both until then. Moving `verify.sh` is only worth it if the harness is not ready first |
-| stays here | baselines, exception lists, plans, scan results, the RHADS and rename plans | Evidence and working notes, not part of the build |
+| stays here | `oac-apps-precheck.sh`, baselines, exception lists, plans, scan results, the RHADS and rename plans | A personal dev tool, evidence and working notes, not part of the build |
 
 ## 3. Tied to one machine or one person
 
-- [ ] `check-node-lists.py` defaults and `oac-apps-precheck.sh`'s header name `~/oat/...`.
+- [ ] `check-node-lists.py` defaults name `~/oat/...`.
 - [ ] `verify.sh` has a comment pointing at `~/kubeadmin-<name>`, and reads `../lib`, `../manifests` by relative path.
 - [ ] The runbook and plans name people and personal repos in places (reviewers, the fork). Needs a pass before it goes in a shared repo.
 - [ ] The three build documents no longer hold addresses: the build host, the boot server and the BMC networks are variables or placeholders. The runbook and plans still name some, and they are MOC-internal, so check whether the target repo is meant to carry them. `oac-apps` `docs/` already has `firewall-rules.md` and `hardware-inventory-and-configuration.md`, so there is precedent.
