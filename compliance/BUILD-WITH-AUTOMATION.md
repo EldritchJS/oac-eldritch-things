@@ -1,4 +1,4 @@
-# Building with the automation
+# Building with automation when possible
 
 How to build a hub, a hosted workload cluster, or a hub worker, using the
 scripts where they exist. Every step says **Automated** (a tool does it) or
