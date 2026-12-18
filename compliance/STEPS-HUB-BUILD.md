@@ -36,8 +36,9 @@ that is the part to watch.
 **Do:** decide and write down:
 
 - **The hub's name,** ending `-hub` (not `-infra`). It is not a label: it is
-  baked into seven Secrets Manager paths (`cluster/<hub>/kubeadmin`, `/sshkey`,
-  `/etcd`, `/portworx`, `/nfs`, `/keycloak`), `values/<hub>`,
+  baked into the Secrets Manager paths under `cluster/<hub>/` (`kubeadmin`,
+  `sshkey`, `portworx`, `nfs-tls-ca`, `keycloak-oidc`, `etcd-backup-volume`,
+  `aws-oidc`, `hostedcluster/`, `pure-cosi` and more), `values/<hub>`,
   `hosted-clusters/<hub>`, `group_vars/<hub>`, `/srv/boot/<hub>...` on the boot
   server, a FlashBlade realm and the DNS zones. Renaming later means touching
   all of it across three teams.
@@ -66,17 +67,29 @@ issue, and name a reviewer on each. Most take days.
 | 2e | The FlashBlade admins run the realm playbook | `everpure-moc` | by hand | `cluster/<hub>/portworx` exists in Secrets Manager |
 | 2f | A realm certificate **marked as a CA**, imported on the FlashBlade | on the FlashBlade | by hand | `<realm>::realm-cert` imported, and the `.crt` stored in Secrets Manager (`cluster/<hub>/nfs-tls-ca`) |
 | 2g | Membership of `moc-aws-cluster-operators` for the hub's owner | `moc-aws` `sso-users.tf` | #60 | the ClusterOperator role appears |
-| 2h | Cluster and storage VLANs on every node's ports, storage untagged, **no default route in the storage VLAN's DHCP** | `ansible-switches` | #148 | merged, and the playbook has been run |
+| 2h | Cluster and storage VLANs on every node's ports, storage untagged, **no default route in the storage VLAN's DHCP** | `ansible-switches` | #148 | merged, the playbook has been run, and a node gets DHCP leases on both ports with one default route, via the cluster network |
 | 2i | Nodes on the management network, inventory entries | `oac-infra` | #32 | nodes can ISO-boot |
-| 2j | A Keycloak client for the hub, redirect `https://oauth-openshift.apps.<hub domain>/oauth2callback/mocsso` | `moc-keycloak` `main.tf` | #68 | merged |
+| 2j | A Keycloak client for the hub, redirect `https://oauth-openshift.apps.<hub domain>/oauth2callback/mocsso` | `moc-keycloak` `main.tf` | #68 | merged, and `cluster/<hub>/keycloak-oidc` exists in Secrets Manager (step 17 needs it) |
+
+**More in `moc-aws` than 2a to 2c.** A real hub (read from `se-prod-hub`) also
+has: an `<hub>-external-dns` IAM user with its three policies
+(`iam-users.tf`, `external-dns-policies.tf`); a cert-manager policy entry;
+the External Secrets prefixes (`eso_readable_secret_prefixes` for the
+external-dns user's secret, `eso_writable_secret_prefixes` for
+`cluster/<hub>/hostedcluster/`); and, in the zone, an `s3` record and the
+`hcp` and `hcp-int` wildcards as well as `api`, `api-int` and `*.apps`.
+Without these, `external-dns-operator.yaml`, `hcp-config.yaml` and the
+object-storage proxy in step 17 have nothing behind them. Ask for them in the
+same PRs, and copy `se-prod-hub`'s entries.
 
 Two details that cost time on earlier builds:
 
 - The realm playbook gives a realm the FlashBlade's own self-signed
   certificate, which is `CA:FALSE`. Storage over TLS needs a CA-marked one
   (2f). Without it every S3 request returns 503 and NFS mounts refuse the
-  handshake. The runbook says to generate it with BUILD.md I8's `openssl`
-  command, with the key made where it is imported.
+  handshake. Generate it with the `openssl` command in BUILD.md's NFS TLS
+  notes, with the key made where it is imported, and import it through the
+  FlashBlade API with an admin token (runbook 2.6).
 - The storage VLAN must not hand out a gateway. When it did, its default route
   sometimes won in early boot, the node could not reach Tang, and it stayed
   at the disk unlock prompt.
@@ -144,7 +157,8 @@ and the lines are saved. Where they are saved is not settled
 - the hostname you will give it (lower case, as in the rack: for example
   `moc-r4pcc06u01-n02`);
 - the MAC of its port on the cluster network (`bmc inventory` lists MACs and
-  link);
+  link; it needs the node's BMC serial, which is on the chassis label or in the
+  hardware table);
 - the **serial** of its install disk;
 - for a control-plane node, the **WWN** of the etcd disk (`etcd_drive_wwn`);
   for a worker, the WWN of the LVM disk (`lvms_drive_wwn`);
@@ -161,9 +175,10 @@ lsblk -d -o NAME,SIZE,SERIAL
 the installed system (on one node the install disk was `sda` in discovery and
 `sdb` once installed). Use serials and WWNs.
 
-The runbook also describes booting each node from the bastion's generic
-discovery ISO and reading `http://<node ip>/index.txt` for the same facts.
-Not checked: that this ISO is still on the boot server.
+The runbook also describes booting each node from a discovery ISO on the
+boot server and reading `http://<node ip>/index.txt` for the same facts. The
+generic `discovery.iso` does not boot R440s; they need `discovery-r440.iso`.
+Not checked: that either ISO is still on the boot server.
 
 **Done when:** a table with one row per node and every field above is filled.
 
@@ -208,7 +223,14 @@ have different BMC passwords: keep them in separate groups, because the boot
 playbook stops at the first error across everything it runs (step 12).
 
 The BMC user is `root` and the password is read from the environment variable
-`BMC_PASSWORD` when the playbook runs.
+`BMC_PASSWORD` when the playbook runs. Which parent group a new hub goes under
+(`compliant_clusters` for `se-prod-hub` and `se-core`, `nist_clusters` for
+`compliant-dev-infra`) sets no variables; `check-node-lists.py` matches on the
+`cluster:` value only. `virtual_media_method: redfish` is what `se-prod-hub`'s
+Lenovo group sets; `compliant-dev-infra`'s Lenovo group leaves it unset, so it
+uses the default (`rdmount`). Use `redfish` unless a sibling of your hardware
+does not. For iDRAC groups the playbook reaches each BMC over ssh as an
+inventory host, so `sshpass` and a route to the BMCs are needed. Not checked.
 
 **Done when:** the PR is open and its checks pass.
 
@@ -225,12 +247,19 @@ The BMC user is `root` and the password is read from the environment variable
           ansible_connection: local
 ```
 
-**Do 8b:** create `hub-images/group_vars/<hub>/vars.yml`. Start from
+**Do 8b:** create `hub-images/group_vars/<hub>/secrets.yaml`, tracked and
+identical in shape to a sibling's (copy `se-prod-hub`'s and change the name in
+the path). It holds only `pull_secret:`, a lookup of
+`credentials/<hub>/pull-secret.json`, which `build.sh` writes at run time from
+Secrets Manager. Without this file the playbook fails on an undefined
+`pull_secret`.
+
+**Do 8c:** create `hub-images/group_vars/<hub>/vars.yml`. Start from
 `hub-images/group_vars/examples/vars.yaml.example` and from a sibling that is
 built the same way (`se-prod-hub` for R440 masters and SD530 workers). Fill in:
 
 ```yaml
-cluster_domain_name: hub                    # <hub>'s short name; <hub domain> is this plus base_domain
+cluster_domain_name: <name>                 # <hub domain> is this plus base_domain; se-prod-hub uses `hub`, compliant-dev-infra uses its full name
 base_domain: <base domain>
 master1_hostname: "<node 1 hostname>"
 master1_ip: "<its address on the cluster network>"
@@ -256,7 +285,7 @@ api_ip: <on the cluster network>
 ingress_ip: <on the cluster network>
 fips_enabled: true
 usbguard_enable: true                       # USBGuard in the install manifests (step 14)
-etcd_disk_id_prefix: nvme                   # if the etcd disks are NVMe; check a sibling
+etcd_disk_id_prefix: nvme                   # only if the etcd disks are NVMe (se-prod-hub's R440s); leave it out for SATA or SAS disks, which use their WWN (compliant-dev-infra)
 diskencryption_mode: tang                   # never tpmv2: with no working TPM it installs unencrypted
 tang_servers:
   - url: "<tang url>"
@@ -273,19 +302,24 @@ Rules that cost time before:
   from its `/adv` page. Several `url` entries are not several servers: one
   name and one address is one server, threshold 1, and a single point of
   failure for every disk unlock (MOC-issues #810).
-- `ssh_public_key` must be ECDSA or RSA. FIPS rejects Ed25519.
+- `ssh_public_key` must be ECDSA or RSA. FIPS rejects Ed25519. The
+  `credentials/<hub>/<hub>-key.pub` it points at exists only inside the build
+  container, which `build.sh` fills from Secrets Manager (step 9).
 - `api_ip` and `ingress_ip` are on the cluster subnet.
 - `usbguard_enable: true` ships USBGuard in the install manifests. That is
   built but **not yet proven on a real build**; if a node does not have it
   afterwards, step 14 says what to do.
 
-**Do 8c:** add the hub's rows to `docs/hardware-and-network-configuration.md`
-(columns: node, model, BMC address, VLANs `NIC1: <vlan>, NIC2: <vlan>`,
-purpose).
+**Do 8d:** in `docs/hardware-and-network-configuration.md`, add the hub's
+rows to the per-model node tables (`### R440s`, `### SD530s`). The columns are
+`Node Name | Resource Class | IPMI Address | Networking | Purpose`; Resource
+Class is `r440` or `sd530` and Networking is `NIC1: <vlan>, NIC2: <vlan>`. Also
+add the hub's two networks to the "OAC Networks" table at the top: its cluster
+VLAN and CIDR, and a `PureStorage <hub>` row with its VLAN and CIDR.
 
 **Done when:** the PR is open and its checks pass, and
 `~/oat/oac-eldritch-things/tools/check-node-lists.py` is not yet applicable
-(it needs the hub's `portworx.yaml` from step 16). Get the PR approved and
+(it needs the hub's `portworx.yaml` from step 17). Get the PR approved and
 merged: step 11 builds from `main`.
 
 ### Step 9. Make the hub's SSH key and check the pull secret
@@ -309,7 +343,7 @@ installs fine and fails later, one image at a time, as "denied: Token rejected
 by upstream registry".
 
 **Done when:** `cluster/<hub>/sshkey` and `hub-images/pull-secret` both exist
-(`aws secretsmanager describe-secret --secret-id <name>`; never
+(`aws --profile $SM secretsmanager describe-secret --secret-id <name>`; never
 `get-secret-value` into a terminal). **Not checked:** the exact commands to
 store the JSON secret; use what a sibling's secret looks like as the guide.
 
@@ -340,7 +374,7 @@ forwarding.
 
 ```
 ssh -A <you>@$BUILD_HOST
-cd hub-images
+cd <the oac-infra checkout>/hub-images     # its location on the build host is not documented
 git pull
 aws sso login --use-device-code --profile <profile>
 ```
@@ -384,9 +418,10 @@ BMC_PASSWORD='<...>' \
   ansible-playbook boot-image.yaml -l <hub with underscores>_compute
 ```
 
-**Always `-l <group>`.** The repo's own docs run it that way, and the
-playbook runs on every host it is given. Type the password from your password
-file without echoing it; never put it in a file or a ticket. The playbook
+**Always `-l <group>`.** oac-apps's `docs/hardware-inventory-and-configuration.md`
+runs it that way, and the playbook runs on every host it is given. Set the password without echoing it, from your password file, and never put it
+in a file or a ticket: `read -rs BMC_PASSWORD; export BMC_PASSWORD`, then run
+the playbook without the `BMC_PASSWORD=` prefix shown here. The playbook
 powers each node off, mounts the ISO as virtual media, and sets a one-time
 boot from it.
 
@@ -397,8 +432,11 @@ web console instead.
 
 ### Step 13. Wait for the install
 
-**Where:** a machine on the VPN. `wait-for` does not need FIPS, so the plain
-`openshift-install` of the same version works from a laptop.
+**Where:** the FIPS build host, where `output/<hub>/work` lives: `build.sh`
+copies only the ISO off it. To run `wait-for` from a laptop instead (plain
+`openshift-install` of the same version works, as it does not need FIPS), copy
+the work directory there first; it contains the kubeconfig, so treat it as a
+secret.
 
 **Do:**
 
@@ -438,8 +476,10 @@ oc get mc | grep -i usbguard
 **Done when:** `verify-compliance-hub.sh` exits 0 and the six nodes are Ready.
 If a check fails, reinstall; do not patch around it. If USBGuard is missing
 (this is the unproven part), apply it as the runbook's section 4.4 says: pause
-the master pool, apply the MachineConfigs from oac-apps
-`bootstrap/machineconfigs/`, wait for a new rendered config, unpause. Do it
+the master pool, apply `usbguard-enable-machineconfig.yaml` from oac-apps
+`bootstrap/machineconfigs/` (and `usbguard-enable-worker-machineconfig.yaml`
+for the workers), wait for a new rendered config, unpause. **Do not apply
+`nr-cpus-machineconfig.yaml`**, which is in the same directory (runbook 4.4). Do it
 now, while the hub is empty and each reboot is cheap.
 
 ## Part 4. Identity, Argo and storage
@@ -483,36 +523,65 @@ The two issuers match and `kube-apiserver` has settled.
 .well-known/openid-configuration", step 15 is not complete; run the apply
 again once it is.
 
-### Step 17. The hub's values in oac-apps
+### Step 17. The hub's values in oac-apps, and the compliance marker
 
 **Where:** repo `CCI-MOC/oac-apps`, one PR. Copy the files from a sibling hub
-(compliant-dev-infra or se-prod-hub) and change what the hub's name, networks
-and namespaces change. The commit message rules are in
+(`se-prod-hub` or `compliant-dev-infra`) and change what the hub's name,
+networks and namespaces change. The commit message rules are in
 [STEPS-HUB-WORKER.md](STEPS-HUB-WORKER.md) step 6.
 
-**Do:** create these under `values/<hub>/local-cluster/`:
+**Read this first: the marker turns on the compliance components, and one of
+them reboots every node.** `nfs-tls` and `platform-hardening`, which this step
+and step 19 need, are generated only for a hub that has
+`hosted-clusters/<hub>/compliance.yaml` (the "marker": a comment-only file,
+copy `hosted-clusters/se-prod-hub/compliance.yaml`). The same marker turns on
+the compliance operator, file integrity, the audit and etcd-backup charts, ACS
+and node hardening (about 380 MachineConfigs, every node rebooting once, about
+10 minutes each). So **pause both machine config pools before this PR merges**,
+and leave them paused until the next document says to unpause them:
+
+```
+export KUBECONFIG=$HUB
+oc patch mcp master --type merge -p '{"spec":{"paused":true}}'
+oc patch mcp worker --type merge -p '{"spec":{"paused":true}}'
+```
+
+Not checked: the runbook puts the hub values (4.6) and the compliance PR (4.10)
+in separate steps, and 4.8's storage check before the marker. That order looks
+older than the marker. This document puts the marker here because the storage
+check cannot pass without it.
+
+**Do 17a:** create these under `values/<hub>/local-cluster/`:
 
 | File | What |
 |---|---|
 | `external-secrets.yaml` | the `eso-<hub>` role |
-| `portworx.yaml` | the nodes (`name`, `interface`: the storage NIC's name, read from a sibling of the same model and slot, then checked in step 19), the storage subnet, `tls: true` |
-| `nfs-tls.yaml` | `tlshd` on every node, CA from `cluster/<hub>/nfs-tls-ca`, `storageClass.enabled: false` |
-| `cert-manager.yaml`, `external-dns-operator.yaml` | the `cert-manager-<hub>` role and the zone |
+| `portworx.yaml` | `externalSecret` (`secretStore: aws-secrets-manager`, `remoteKey: cluster/<hub>/portworx`); `subscription.installPlanApproval: Manual` (so an upgrade is approved by hand); the `nodes:` (`name`, `interface`: the storage NIC's name, read from a sibling of the same model and slot, then checked in step 19); `network` (the storage CIDR, `range.start` and `range.end`, and the `routes` to the FlashBlade management address via the storage VLAN's gateway); `tls: true` |
+| `nfs-tls.yaml` | `tlshd` on every node: `image.repository: ghcr.io/cci-moc/tlshd` with a pinned `digest`, the CA from `cluster/<hub>/nfs-tls-ca`, `storageClass.enabled: false` |
+| `cert-manager.yaml`, `external-dns-operator.yaml` | the `cert-manager-<hub>` role, the zone, and the external-dns IAM user's secret (step 2) |
 | `openshift-gitops.yaml` | the Argo controller at 8Gi, or it runs out of memory once clusters arrive |
-| `acm.yaml`, `acm-placements.yaml`, `hcp-config.yaml`, `metallb.yaml` | ACM, the agent install service, the hosted-clusters router |
+| `acm.yaml`, `acm-placements.yaml`, `hcp-config.yaml`, `metallb.yaml` | ACM and the agent install service (including its `sshAuthorizedKey`); the hosted-clusters ingress address and `hcp` domain; the MetalLB pool |
 | `cluster-certificates.yaml` | a Let's Encrypt wildcard for the apps routes; the API certificate stays off |
-| `keycloak-oauth.yaml`, and `apps/<hub>/keycloak-oauth.yaml` | hub login through the step 2j client |
+| `keycloak-oauth.yaml` | hub login through the step 2j client, reading `cluster/<hub>/keycloak-oidc`. Its Application is `apps/<hub>/keycloak-oauth.yaml` at the **repo root**, not under `values/` |
 | `lvmcluster.yaml` | the LVMCluster device selector at `/dev/mapper/lvms` |
 | `platform-hardening.yaml` | etcd encryption (`apiServerEncryption: enabled: true, type: aesgcm`), the audit profile, allowed registries |
+| `cluster-version.yaml`, `acm-observability.yaml`, `cluster-observability-operator.yaml`, `object-storage-proxy.yaml`, `user-workload-monitoring.yaml` | the other non-compliance hub components a real hub has: copy a sibling's and change the names, addresses and sizes. Not checked: which of these a first build can leave out |
 
-Also create `hosted-clusters/<hub>/values.yaml` (defaults for clusters this hub
-hosts). The hub's compliance values and the `compliance.yaml` marker are the
-next document's.
+**Do 17b:** create `hosted-clusters/<hub>/values.yaml` (defaults for the
+clusters this hub hosts: `baseDomain`, `managementCluster`, `hcpInternalDomain`,
+the root-disk Tang list, `imageConfig`; copy a sibling's) and the marker
+`hosted-clusters/<hub>/compliance.yaml`.
+
+**Do 17c:** the compliance components read their own values files under
+`values/<hub>/local-cluster/`: `compliance-operator`, `compliance-node-hardening`,
+`audit-logging`, `etcd-backup`, `file-integrity`, `rhacs`,
+`namespace-guardrails-app`. Copy a sibling's; the next document says what to
+change in each.
 
 **Set the storage values so that storage is TLS-only from the first volume:**
-`portworx.yaml` and `nfs-tls.yaml` go in together, or `nfs-tls` first.
-Set etcd encryption **now**, while etcd is empty; re-encrypting a busy hub
-stalled one hub's masters before.
+`portworx.yaml` and `nfs-tls.yaml` go in the same PR. Set etcd encryption
+**now**, while etcd is empty; re-encrypting a busy hub stalled one hub's
+masters before.
 
 Then check the three node lists agree:
 
@@ -559,6 +628,11 @@ KUBECONFIG=$HUB AWS_PROFILE=$SM tests/hub-preflight.sh <hub>
 KUBECONFIG=$HUB oc get sc
 KUBECONFIG=$HUB oc -n nfs-tls get pods
 ```
+
+**Expect the first run to fail** `hub-portworx` and `pure-fb-nfsv4`: the
+preflight requires `hub-portworx` and `hub-external-secrets` to be Synced and
+Healthy, and step 18 left `hub-portworx` Degraded by design. Re-sync it, then
+run the preflight again.
 
 **Done when:** every check passes; `pure-fb-nfsv4` is the default class; and
 `tlshd` is Running on every node. If `pure-fb-nfsv4` is missing, re-sync

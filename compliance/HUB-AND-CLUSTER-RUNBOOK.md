@@ -123,9 +123,10 @@ These block the build (BUILD.md, "Before either"):
 
 - **The cluster's name**, and name it `*-hub`, not `*-infra` (tzumainn,
   MOC-issues #801, 2026-11-30). Decide it here because it is not a label,
-  it is an identifier baked into things built by other people: seven
-  Secrets Manager paths (`cluster/<hub>/kubeadmin`, `/sshkey`, `/etcd`,
-  `/portworx`, `/nfs`, `/keycloak`), `values/<hub>`,
+  it is an identifier baked into things built by other people: the
+  Secrets Manager paths under `cluster/<hub>/` (`kubeadmin`, `sshkey`,
+  `portworx`, `nfs-tls-ca`, `keycloak-oidc`, `etcd-backup-volume`, `aws-oidc`,
+  `hostedcluster/`, `pure-cosi` and more), `values/<hub>`,
   `hosted-clusters/<hub>`, `group_vars/<hub>`, `/srv/boot/<hub>` on the
   bastion, a FlashBlade realm named after the cluster, and the DNS zones.
   Renaming later means touching all of it, across three teams.
