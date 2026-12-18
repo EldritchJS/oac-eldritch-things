@@ -161,8 +161,7 @@ and the lines are saved. Where they are saved is not settled
 
 **Do:** for each node, write down:
 
-- the hostname you will give it (lower case, as in the rack: for example
-  `moc-r4pcc06u01-n02`);
+- the hostname you will give it (lower case, as in the hardware table);
 - the MAC of its port on the cluster network (`bmc inventory` lists MACs and
   link; it needs the node's BMC serial, which is on the chassis label or in the
   hardware table);
@@ -523,7 +522,7 @@ run `aws sso logout` and log in again.
 
 ```
 oc get authentication cluster -o jsonpath='{.spec.serviceAccountIssuer}{"\n"}'
-curl -s https://oac-clusters-oidc.s3.us-east-1.amazonaws.com/<hub>/.well-known/openid-configuration | jq .issuer
+curl -s <oidc-bucket-url>/<hub>/.well-known/openid-configuration | jq .issuer
 oc get co kube-apiserver     # Available, not Progressing (about 20 minutes)
 ```
 

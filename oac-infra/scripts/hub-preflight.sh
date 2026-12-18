@@ -5,7 +5,7 @@
 # fetches the hub's public OIDC document, and reads the hub's API.
 #
 # Usage:
-#   KUBECONFIG=... AWS_PROFILE=... scripts/hub-preflight.sh <hub>
+#   KUBECONFIG=... AWS_PROFILE=... S3_BUCKET=<oidc-bucket> scripts/hub-preflight.sh <hub>
 #
 # <hub> is the name used in AWS and oac-apps (cluster/<hub>/..., values/<hub>/).
 # Run it before calling any step done, and before re-syncing hub-portworx.
@@ -16,7 +16,7 @@ set -uo pipefail
 HUB="${1:-}"
 [ -z "$HUB" ] || [ "$HUB" = "-h" ] && { sed -n '2,13p' "$0"; exit 2; }
 AWS_REGION="${AWS_REGION:-us-east-1}"
-S3_BUCKET="${S3_BUCKET:-oac-clusters-oidc}"
+S3_BUCKET="${S3_BUCKET:?set S3_BUCKET to the OIDC bucket}"
 ISSUER="https://${S3_BUCKET}.s3.${AWS_REGION}.amazonaws.com/${HUB}"
 GITOPS_NS=openshift-gitops
 

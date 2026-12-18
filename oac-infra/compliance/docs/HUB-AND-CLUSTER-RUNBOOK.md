@@ -54,7 +54,7 @@ with the keys would be worse than prose that disagrees with the team's
 term, so this table is the map between them.
 
 Names below: `<hub>`, `<cluster>`, and `<zone>` for the hub's internal DNS
-zone (compliant-dev-infra: `nist.int.massopen.cloud`). Times are UTC.
+zone. Times are UTC.
 
 ---
 
@@ -224,7 +224,7 @@ early boot, the node could not reach Tang, and it stayed at the disk
 unlock prompt.
 
 **Node details.** Boot each node from the bastion's discovery ISO
-(`http://10.2.0.82/boot/discovery.iso`, or `discovery-r440.iso` for
+(`http://<boot-server>/boot/discovery.iso`, or `discovery-r440.iso` for
 R440s, which the generic one does not boot) and read
 `http://<node-ip-on-cluster-network>/index.txt`. Record each node's MAC
 on the cluster network, the install disk's serial, the second disk's WWN,
@@ -256,7 +256,7 @@ entry for `<hub>` in `hub-images/inventory.yml`:
   **Several urls are not several servers.** `clevis luks list` prints one
   `sss` line however many Tang urls it holds, so two entries look like
   redundancy whether or not they are. compliant-dev-infra has two,
-  `tang.massopen.cloud` and `172.16.1.1`, and the name resolves to that
+  a hostname and an IP address, and the name resolves to that
   address: one server, threshold 1. T-19 resolves each url and warns when
   they collapse to one address. Give prod distinct hosts, or know that you
   have a single point of failure for every disk unlock (MOC-issues #810).
@@ -270,12 +270,12 @@ in Secrets Manager, and the api, api-int and `*.apps` records (2.3).
 
 **Build the boot media on the FIPS build host.**
 `openshift-install-fips` will not make media for a FIPS cluster on a host
-without FIPS mode, so this runs on `fips-builder` (10.2.0.99; oac-infra
+without FIPS mode, so this runs on the FIPS build host (oac-infra
 [#33](https://github.com/CCI-MOC/oac-infra/pull/33), MOC-issues #792),
 which is FIPS-enabled and registered:
 
 ```
-ssh -A <your account>@10.2.0.99
+ssh -A <your account>@<build-host>
 cd hub-images
 aws sso login --use-device-code --profile <profile>   # the host stores no AWS keys
 AWS_PROFILE=<profile> ./build.sh <hub>
@@ -314,7 +314,7 @@ it, build a fresh one.
 ### 4.3 Boot, and the first checks
 
 Point the hub's groups in `00hosts.yaml` at
-`http://10.2.0.82/boot/<hub>-agent.x86_64.iso` and boot all six
+`http://<boot-server>/boot/<hub>-agent.x86_64.iso` and boot all six
 (`docs/hardware-inventory-and-configuration.md`, "Boot configuration"),
 each BMC password group in its own run. Then wait. `wait-for` does not
 need FIPS, so the plain `openshift-install` of the same version works
@@ -468,7 +468,7 @@ reused an expired portal session: `aws sso logout`, then log in again.
 
 ```
 KUBECONFIG=$HUB oc get authentication cluster -o jsonpath='{.spec.serviceAccountIssuer}{"\n"}'
-curl -s https://oac-clusters-oidc.s3.us-east-1.amazonaws.com/<hub>/.well-known/openid-configuration | jq .issuer
+curl -s <oidc-bucket-url>/<hub>/.well-known/openid-configuration | jq .issuer
 KUBECONFIG=$HUB oc get co kube-apiserver                     # Available, not Progressing (about 20 minutes)
 ```
 
@@ -929,9 +929,7 @@ sudo systemctl restart agent.service      # re-read the empty disks; no reboot n
 record, not just the sanitization, and the record is the part that gets
 forgotten: compliant-dev-infra's own six nodes have none, because the
 wipe was described as a precondition rather than a step with an output
-(the two SD665s that became workload0's workers do, in
-`~/work/drafts/sd665-wipe/`, and MOC-R4PCC06U11-N01 does, in
-`~/work/drafts/sd530-wipe/`). Note that `blkdiscard` is roughly SP 800-88
+(the two SD665s that became workload0's workers do, and <workload-node-1> does). Note that `blkdiscard` is roughly SP 800-88
 *Clear*; a drive's own sanitize or crypto-erase is *Purge*, which a
 cluster holding CUI may need instead. **TODO:** confirm which level
 applies with the authorizing official.
@@ -957,7 +955,7 @@ done
 
 **Product name stops being a safe selector the moment the InfraEnv holds
 two clusters' machines of the same model**, which it now does. When
-MOC-R4PCC06U11-N01 was added to `compliant-dev-workload0` on 2026-12-04,
+<workload-node-1> was added to `compliant-dev-workload0` on 2026-12-04,
 the hub's own three SD530 workers still had Agent records in this same
 InfraEnv, `disconnected-unbound` and matching `*SD530*`. The loop above
 would have approved all four and labelled them for workload0, which is
@@ -1027,11 +1025,11 @@ curl -sk -u root:$PW https://$BMC/redfish/v1/Systems/1/Storage/M.2_Slot7/Volumes
 down.** Measured across all five SD530s in use, 2026-12-04:
 
 ```
-MOC-R4PCC06U03-N02  hub worker        0 volumes   RAID disabled
-MOC-R4PCC06U03-N03  hub worker        0 volumes   RAID disabled
-MOC-R4PCC06U03-N04  hub worker        0 volumes   RAID disabled
-MOC-R4PCC06U11-N01  workload0 worker  RAID1 480GB, 2 drives, OK
-MOC-R4PCC06U13-N01  workload0 worker  RAID1 480GB, 2 drives, OK
+<hub-worker-1>  hub worker        0 volumes   RAID disabled
+<hub-worker-2>  hub worker        0 volumes   RAID disabled
+<hub-worker-3>  hub worker        0 volumes   RAID disabled
+<workload-node-1>  workload0 worker  RAID1 480GB, 2 drives, OK
+<workload-node-2>  workload0 worker  RAID1 480GB, 2 drives, OK
 ```
 
 **Both settings are deliberate, and which one you want depends on the
@@ -1054,7 +1052,7 @@ goes Failed with "the volume group vg0 does not exist".
 
 A hosted-cluster worker hosts no control planes and has no `lvmcluster`
 values, so it needs no second disk. **Leave its RAID1 on**: the root disk
-is then mirrored for free, and U11-N01 proves the path works, having
+is then mirrored for free, and <workload-node-1> proves the path works, having
 installed, taken LUKS over Tang and come up Ready with the volume
 underneath.
 
@@ -1079,7 +1077,7 @@ curl -sk -u root:$PW -X POST $B/Actions/ComputerSystem.Reset \
   `CurrentVDName` goes empty.
 - **Redfish keeps listing the volume** (`Storage/M.2_Slot7/Volumes`)
   after it is gone. Do not wait for the count to drop; boot the wipe
-  image (13.2) and read the disk table. Tried on U19-N02 on 2026-12-17:
+  image (13.2) and read the disk table. Tried on <spare-node-1> on 2026-12-17:
   `lsblk` showed two 447.1G disks.
 - This destroys the mirror. Do it before the wipe, so both disks get
   wiped and recorded.
@@ -1103,11 +1101,11 @@ It is applied at POST (about a minute). `Create` goes back to `No` by
 itself, and `CurrentVDName`, `CurrentVDRAIDLevel`, `CurrentVDState` and
 `CurrentVDCapacity` fill in (`VD_R1_1`, `RAID1`, `Functional`, `447GB`).
 Without these attributes the defaults would build a RAID0 named `New_VD`.
-Tried on U19-N02 on 2026-12-18. The node has no OS then, so power it off.
+Tried on <spare-node-1> on 2026-12-18. The node has no OS then, so power it off.
 
 **Reused data disks can carry old RAID metadata.** Turning RAID off in the
 BIOS leaves whatever metadata the disks already hold, and Linux assembles
-it. On 2026-12-14 T-19 failed on `MOC-R4PCC06U03-N04` for this reason: its
+it. On 2026-12-14 T-19 failed on `<hub-worker-3>` for this reason: its
 two data disks (Intel `SSDSC2KG960G8R`, not the Micron `MK000960GWJPP` of
 N02 and N03) came up as `ddf_raid_member` and three unused md arrays
 (`md125` to `md127`), with no filesystem and no mounts. Check before
@@ -1171,7 +1169,7 @@ KUBECONFIG=$W0 oc get nodes
 ```
 
 **Check the new worker before moving on.** Four things, and three of
-them are silent when wrong. Measured on MOC-R4PCC06U11-N01 after it
+them are silent when wrong. Measured on <workload-node-1> after it
 joined, 2026-12-04:
 
 ```
@@ -1233,8 +1231,8 @@ cat /proc/sys/crypto/fips_enabled'
   Tang servers and thumbprints) and gives every Agent pool a
   `98-root-luks-tang` MachineConfig. A pool opts out with
   `rootDiskEncryption: false`; a pool that defines its own
-  `98-root-luks-tang` keeps that one. Both hubs set it (dev: `tang.massopen.cloud`;
-  SE: `tang1`, `tang2`, `tang3` at `se.massopen.cloud`, threshold from the
+  `98-root-luks-tang` keeps that one. Both hubs set it (dev: one Tang server;
+  SE: three, threshold from the
   hub's file). The `clevis luks list` loop above prints nothing for an
   unencrypted node, which reads like a pass. SE staging's
   `se-staging-workload0-worker` was built before #448, with no LUKS entry
@@ -1256,18 +1254,17 @@ cat /proc/sys/crypto/fips_enabled'
 
 **Both of the node's addresses change, and for different reasons.** The
 machine-network address changes between discovery and the installed node:
-MOC-R4PCC06U13-N01 was reachable at 10.20.20.156 while running the live
-ISO and came back at 10.20.20.162 on `br-ex`. Take the post-install
+<workload-node-2> was reachable at one address while running the live
+ISO and came back at another on `br-ex`. Take the post-install
 address from `oc get node <name> -o jsonpath='{.status.addresses}'`, not
 from the agent inventory or your shell history, or the first post-join ssh
 fails with "Network is unreachable" and reads like a VPN or node fault.
 
 **The storage address changes when the NIC joins the bridge.** It held
-10.9.12.27/24 from the discovery-time DHCP profile and came back as
-10.9.12.28/24 on `br-storage`, because the bridge is a new DHCP client.
+one address from the discovery-time DHCP profile and came back as
+the next one on `br-storage`, because the bridge is a new DHCP client.
 Expected, and harmless as long as it stays outside the whereabouts pool
-the chart hands to Portworx and object-storage-proxy (.131-.250 on this
-realm). Do not record the pre-bridge address anywhere as the node's
+the chart hands to Portworx and object-storage-proxy. Do not record the pre-bridge address anywhere as the node's
 storage address.
 
 **If a test Application is managing any of this, delete it before the
@@ -1295,7 +1292,7 @@ like the app is already gone.
    ```
    cd ~/oat/oac-apps
    KUBECONFIG=$W0 AWS_PROFILE=$CO CLUSTER_NAME=<cluster> bootstrap/setup-oidc.sh -f -n
-   curl -s https://oac-clusters-oidc.s3.us-east-1.amazonaws.com/<cluster>/.well-known/openid-configuration | jq .issuer
+   curl -s <oidc-bucket-url>/<cluster>/.well-known/openid-configuration | jq .issuer
    ```
 
 2. **SSO** needs nothing beyond the Keycloak client (6.1.4) and
@@ -1367,7 +1364,7 @@ metadata on a reused data disk, which Linux has assembled into an old
 array, and not the node's own EFI partition (that is on the install
 disk and is never flagged). Wipe it as in 6.2, "Reused data disks can
 carry old RAID metadata", and keep the output. Seen on
-`moc-r4pcc06u17-n01` of se-prod-workload0 (2026-12-17): two spare
+`<node>` of se-prod-workload0 (2026-12-17): two spare
 120 GB SSDs, one with DDF metadata and a degraded old array.
 
 ### 6.7 Rebuilding a hosted cluster under its own name
@@ -1614,7 +1611,7 @@ afternoon.
 | Masters go NotReady in turn, etcd restarts | Not established. Seen only on the first test hub's 4-socket Broadwell FC830s, where etcd passed its 4,096-thread limit under TLS handshake bursts. Attributed to FIPS and large core count, neither proven (MOC-issues #870) | Try `nr_cpus=40` on its own and not with USBGuard, so the result is readable. It mitigated rather than fixed: spells went from hourly to a few a day. Not worth doing pre-emptively on a healthy cluster |
 | A kube-apiserver rollout stops: `installer-N` Pending on one master, the node `Unknown` | That master's kubelet froze at the moment its own API server switched revision; etcd on it stayed healthy | A graceful shutdown hangs on a node in this state. Check the other two masters' etcd members are healthy, then power-cycle it from its iDRAC (`racadm serveraction powercycle`). Back in about 9 minutes |
 | A hosted cluster loses its compliance namespaces | An ApplicationSet deleted its Applications when the cluster left the placement | `preserveResourcesOnDeletion: true` (already set; BUILD.md Part 2 step 3) |
-| A new hosted cluster's ACM add-ons crash-loop ("dial tcp 172.33.0.1:443: i/o timeout"), cluster-proxy down, every Argo app for it Unknown | An Egress NetworkPolicy isolated the namespace before the API and DNS rule arrived; the agents lost the API server and Argo could not finish | Fixed by the API and DNS egress rule in sync wave -1 (oac-apps [#282](https://github.com/CCI-MOC/oac-apps/pull/282)). To recover a cluster already in this state, render its policies and apply them with the cluster's own kubeconfig, then restart the add-on pods |
+| A new hosted cluster's ACM add-ons crash-loop ("dial tcp <service-ip>:443: i/o timeout"), cluster-proxy down, every Argo app for it Unknown | An Egress NetworkPolicy isolated the namespace before the API and DNS rule arrived; the agents lost the API server and Argo could not finish | Fixed by the API and DNS egress rule in sync wave -1 (oac-apps [#282](https://github.com/CCI-MOC/oac-apps/pull/282)). To recover a cluster already in this state, render its policies and apply them with the cluster's own kubeconfig, then restart the add-on pods |
 | A new hosted cluster's guardrails app stops after the wave -1 policy; cluster-proxy cannot reach the hub (seen on se-staging-workload0) | `allow-egress-api-dns` isolated the add-on namespace to the API and DNS, and the policy that lets cluster-proxy reach the hub's apps address was a separate extra policy at wave 0; in between, Argo's tunnel dropped and it could not apply wave 0 | Put the hub's routes in the same policy with `egress.withApiAndDns` in the add-on namespace's guardrails values (oac-apps #401, merged 2026-12-11). A hand-applied NetworkPolicy is no longer needed; if one is left from before (`allow-egress-hub-apps`, no Argo tracking ID), delete it once the new rule has synced and the tunnel is up |
 | A guardrails app waits at sync wave -1 and never finishes | A namespace in its guardrails values does not exist on that cluster; guardrails create policies in a namespace, not the namespace. `assisted-installer` exists only on a cluster the Assisted Installer built | Remove the entry (se-staging-workload0, oac-apps #402, merged 2026-12-11), or create the namespace first. Add it back when nodes join through Assisted |
 | `openshift-samples` Degraded: "global openshift image configuration prevents the creation of imagestreams" | The allowlist has no bare `quay.io`, which the samples operator wants when `samplesRegistry` is empty | `imageConfig.samplesRegistry: registry.redhat.io` (already set) |
@@ -2003,7 +2000,7 @@ Before anything is installed, and whenever hardware is reused (800-171
 which overwrites every disk with zeros (NIST 800-88 Clear), reads each one
 back and prints a `RECORD` line per disk with the result. Keep the lines.
 Turn a hardware RAID off first (above), or only its virtual disk is
-wiped. Tried on U19-N02 (2026-12-17): both 447 GiB disks read back as
+wiped. Tried on <spare-node-1> (2026-12-17): both 447 GiB disks read back as
 all zeros, about 21 minutes each when run together.
 
 Take the `RECORD` lines from the console as it finishes: the screen blanks
@@ -2087,7 +2084,7 @@ named (`--serial` on a Lenovo XCC, whose HostName is `XCC-<type>-<serial>`; `--n
 on a BMC that reports the node's name). The
 password comes from `BMC_PASS` or `--pass-file`/`--pass-line`, never the
 command line, and `~/bmcpw.txt`-style `label: password` lines work. `status` was run
-on a real XCC (compliant-dev spare U19-N01: On, Health OK). The set, clear and
+on a real XCC (compliant-dev spare <spare-node-2>: On, Health OK). The set, clear and
 power-off actions have been tried only against a fake Redfish.
 
 ### 13.5 Approve the CSRs by hand
@@ -2141,7 +2138,7 @@ isolation refuses a cross-namespace reference, and the `portworx`
 namespace has a pod quota, so copy the NAD into a scratch namespace if
 the quota is full.
 
-**Two more things the 2026-12-18 test on U19-N02 found, both silent:**
+**Two more things the 2026-12-18 test on <spare-node-1> found, both silent:**
 
 - **The `98-worker-lvms-disk` MachineConfig is not re-rendered by merging
   `vars.yml`.** The node joins and is `Ready` with its LVM disk blank,
@@ -2154,7 +2151,7 @@ the quota is full.
   `vars.yml` has gained since). The change only runs when a disk is first
   set up, so existing workers are unaffected by it.
 - **A worker reboot whose DHCP lease changed fails once.** CRI-O binds its
-  stream address to the old IP and exits (`listen tcp 10.20.18.114:0: bind:
+  stream address to the old IP and exits (`listen tcp <old-ip>:0: bind:
   cannot assign requested address`), so the kubelet never starts and the
   node stays `NotReady` with its console showing `Failed to start
   Container Runtime Interface for OCI`. A plain restart fixes it (a second

@@ -447,7 +447,7 @@ bridge. Do not record the pre-bridge storage address anywhere.
 aws sso login --profile $CO
 cd $OAT/oac-apps
 KUBECONFIG=$W0 AWS_PROFILE=$CO CLUSTER_NAME=<cluster> bootstrap/setup-oidc.sh -f -n
-curl -s https://oac-clusters-oidc.s3.us-east-1.amazonaws.com/<cluster>/.well-known/openid-configuration | jq .issuer
+curl -s <oidc-bucket-url>/<cluster>/.well-known/openid-configuration | jq .issuer
 ```
 
 `-n` skips setting the issuer, which HyperShift sets itself. Upload the keys

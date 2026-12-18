@@ -29,7 +29,7 @@ Where a step says "not checked", that is the part to watch.
   will use for the whole job.
 - `<hub>` below is the hub's name, for example `compliant-dev-infra`. `<node>`
   is the hostname you will give the node, lower case, for example
-  `moc-r4pcc06u19-n02` (rack, unit and node, as in the hardware table).
+  the node's name in the hardware table.
 - Everything under "Access" in [BUILD-REQUIREMENTS.md](BUILD-REQUIREMENTS.md)
   part 1. The ones this job leans on: write access to oac-infra, oac-apps and
   ansible-switches; the BMC password file; AWS access to the hub's

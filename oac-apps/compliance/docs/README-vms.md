@@ -219,7 +219,7 @@ Shares the disk and image variables with `test-vm-storage.sh` (`SOURCE_MODE`, `I
 
 Run against `mm-test` on `oac-dev-workload0`:
 
-- migrated `moc-r4pac22u27-s1` → `moc-r4pac22u29-s3`, mode `PreCopy`
+- migrated `<node-1>` → `<node-2>`, mode `PreCopy`
 - total migration 2 seconds for a 2Gi guest
 - **guest-visible downtime 0.189s** across 276 heartbeat samples
 - `boot_id` unchanged, VMI UID unchanged, marker file intact

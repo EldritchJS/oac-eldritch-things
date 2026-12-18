@@ -15,7 +15,7 @@ command -v jq >/dev/null && command -v openssl >/dev/null || { echo "needs jq an
 
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 BOOT=system:serviceaccount:openshift-machine-config-operator:node-bootstrapper
-NODE_IP=10.0.0.5
+NODE_IP=192.0.2.5
 
 # mkcsr <file> <subject> [SAN list for -addext]  -> a PEM request
 mkcsr() {
@@ -40,7 +40,7 @@ mkcsr "$W/d.pem" "/O=system:masters/CN=system:node:node-a";                  add
 mkcsr "$W/e.pem" "/O=system:nodes/CN=node-a";                                add c-not-node-cn $CLIENT  "$BOOT" "$W/e.pem"
 mkcsr "$W/f.pem" "/O=system:nodes/CN=system:node:node-a" "DNS:node-a,IP:$NODE_IP"; add s-ok-serving   $SERVING "system:node:node-a" "$W/f.pem"
 mkcsr "$W/g.pem" "/O=system:nodes/CN=system:node:node-a" "DNS:node-a,DNS:evil.example"; add s-extra-san $SERVING "system:node:node-a" "$W/g.pem"
-mkcsr "$W/h.pem" "/O=system:nodes/CN=system:node:node-a" "DNS:node-a,IP:10.9.9.9"; add s-wrong-ip   $SERVING "system:node:node-a" "$W/h.pem"
+mkcsr "$W/h.pem" "/O=system:nodes/CN=system:node:node-a" "DNS:node-a,IP:192.0.2.9"; add s-wrong-ip   $SERVING "system:node:node-a" "$W/h.pem"
 mkcsr "$W/i.pem" "/O=system:nodes/CN=system:node:node-a" "DNS:node-a";       add s-wrong-user  $SERVING "system:node:node-b" "$W/i.pem"
 mkcsr "$W/j.pem" "/O=system:nodes/CN=system:node:node-a";                    add c-bad-signer  example.com/other "$BOOT" "$W/j.pem"
 # A CSR that is already approved must not be listed at all.

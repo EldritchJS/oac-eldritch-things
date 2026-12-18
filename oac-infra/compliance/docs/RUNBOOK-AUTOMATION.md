@@ -142,10 +142,10 @@ PR numbers are in oac-apps, oac-infra or `oac-infra/scripts/` as stated.
 | Compliance verifier (sections 0, 2) | `bootstrap/verify-compliance-hub.sh`, oac-apps [#444](https://github.com/CCI-MOC/oac-apps/pull/444). Overlaps `setup-compliance-hub.sh`; tidy later | Passes on compliant-dev-infra and se-prod-hub, fails on andalusia as it should |
 | `resume-app-sync.sh` (section 3) | Pauses and resumes an Argo app's sync. oac-apps [#443](https://github.com/CCI-MOC/oac-apps/pull/443) | Real app: pause blocked a sync, resume let it through |
 | AIDE re-init | `oac-apps/compliance/tools/aide-reinit.sh` | `--apply` on real nodes 2026-12-17, incl. all four compliant-dev-workload0 nodes. Each node's next scan takes 6 to 30 minutes |
-| CSR approver | `scripts/approve-node-csrs.sh`: approves only CSRs for named nodes, from the right signer and requestor | Real 2026-12-18 on U19-N02 (client and serving CSRs), then two workers whose address changed. Hostile CSRs refused against a fake `oc` |
-| BMC control | `scripts/bmc-node.sh`: status, inventory, boot-iso, eject-media, one-time disk boot, boot-clear, power-off, force-off; checks the node's serial first | Real XCCs (U19-N02, N04) 2026-12-17/18 |
-| Wipe with a record | oac-infra [#68](https://github.com/CCI-MOC/oac-infra/pull/68): NIST 800-88 Clear, read-back, one `RECORD` line per disk | Run on U19-N04 and U19-N02. The record is copied off the console by hand (see "Not built") |
-| Worker retirement | `scripts/retire-workers.sh`: cordon, move-etcd, drain, delete-node | `--apply` run 2026-12-18 retiring U19-N02. A real etcd member move is still untried: N02 had none |
+| CSR approver | `scripts/approve-node-csrs.sh`: approves only CSRs for named nodes, from the right signer and requestor | Real 2026-12-18 on <spare-node-1> (client and serving CSRs), then two workers whose address changed. Hostile CSRs refused against a fake `oc` |
+| BMC control | `scripts/bmc-node.sh`: status, inventory, boot-iso, eject-media, one-time disk boot, boot-clear, power-off, force-off; checks the node's serial first | Real XCCs (<spare-node-1>, N04) 2026-12-17/18 |
+| Wipe with a record | oac-infra [#68](https://github.com/CCI-MOC/oac-infra/pull/68): NIST 800-88 Clear, read-back, one `RECORD` line per disk | Run on <spare-node-3> and <spare-node-1>. The record is copied off the console by hand (see "Not built") |
+| Worker retirement | `scripts/retire-workers.sh`: cordon, move-etcd, drain, delete-node | `--apply` run 2026-12-18 retiring <spare-node-1>. A real etcd member move is still untried: N02 had none |
 | Node-list check | `scripts/check-node-lists.py`: vars.yml, portworx.yaml and 00hosts.yaml name the same nodes; WWNs quoted | Passes on compliant-dev-infra and se-prod-hub |
 
 ### Built and merged, not proven on the real thing
@@ -155,7 +155,7 @@ PR numbers are in oac-apps, oac-infra or `oac-infra/scripts/` as stated.
 | USBGuard in the install manifests (section 2), oac-infra [#66](https://github.com/CCI-MOC/oac-infra/pull/66) | A test media build puts both MachineConfigs in the installer's state. Not shown: that USBGuard ends up enabled on a freshly installed hub. Only the rebuild shows it |
 | `update-agents.yaml` for workers (section 3), oac-infra [#67](https://github.com/CCI-MOC/oac-infra/pull/67) | `--check` against compliant-dev-infra matched all four workload0 hosts. Never run for real |
 | `bootstrap/setup-acs.sh`, oac-apps [#454](https://github.com/CCI-MOC/oac-apps/pull/454), merged 2026-12-18 | A script for runbook 4.11a (the ACS taint) and the init bundle. It now stops if the operator is not installed yet, and says to re-run if the new SecuredCluster is tainted again (two review points). **It has not been run**, and a cluster registration secret is still untested (#830) |
-| `hub-images/render-lvms-disk-mc.py`, oac-infra [#71](https://github.com/CCI-MOC/oac-infra/pull/71), merged 2026-12-18 | Renders `98-worker-lvms-disk` from vars.yml, diffs it against the live MachineConfig and applies it (rolls the worker pool). The plan was run on both hubs, and showed the real difference after U19-N02 left. **`--apply` has not been run** |
+| `hub-images/render-lvms-disk-mc.py`, oac-infra [#71](https://github.com/CCI-MOC/oac-infra/pull/71), merged 2026-12-18 | Renders `98-worker-lvms-disk` from vars.yml, diffs it against the live MachineConfig and applies it (rolls the worker pool). The plan was run on both hubs, and showed the real difference after <spare-node-1> left. **`--apply` has not been run** |
 
 ### Not built, or kept manual on purpose
 

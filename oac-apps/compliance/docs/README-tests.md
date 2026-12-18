@@ -202,7 +202,7 @@ Stage 1 was platform-only (6 rules, 2 CIS + 4 moderate). Stage 2 was node-only
 until the target mode is actually serviceable (resource advertised **and** the
 right pods Ready **and**, for passthrough, the host driver gone).
 
-Measured on `moc-r4pcc02u15`, 2026-10-02, idle cluster:
+Measured on `<gpu-node-2>`, 2026-10-02, idle cluster:
 
 | Direction | Time |
 |---|---|
@@ -229,8 +229,8 @@ it is safe alongside running non-GPU workloads — but **do not** use the
 cordon/drain path in `../vms/gpu/test-gpu-switch.sh` on whichever worker is
 currently hosting `central` and `central-db`.
 
-> **Check, do not assume.** Those pods move. They were on `moc-r4pcc02u16`
-> when this was first written and are on `moc-r4pcc02u15` as of 2026-10-07,
+> **Check, do not assume.** Those pods move. They were on `<gpu-node-1>`
+> when this was first written and are on `<gpu-node-2>` as of 2026-10-07,
 > having relocated during the stage 2 reboots. Run
 > `oc get pods -n stackrox -o wide | grep central` before draining anything.
 

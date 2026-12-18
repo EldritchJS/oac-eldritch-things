@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Read and drive one node over its BMC's Redfish API (runbook 13.4, 13.7).
 #
-#   scripts/bmc-node.sh --bmc 10.2.22.62 --serial J1016RCB status
+#   scripts/bmc-node.sh --bmc <bmc-address> --serial <serial> status
 #   scripts/bmc-node.sh --bmc ... --serial ... inventory        # read-only: CPUs, memory, NICs and link, drives
 #   scripts/bmc-node.sh --bmc ... --serial ... --url http://... boot-iso   # mount the ISO, boot from it once, restart
 #   scripts/bmc-node.sh --bmc ... --serial ... eject-media     # unmount the virtual media

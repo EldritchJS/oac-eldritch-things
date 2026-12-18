@@ -76,9 +76,9 @@ KUBECONFIG=$HYP oc get vmi -A
   starts at **0 replicas**. A GPU pool costs money while its VM exists.
 - **Three networks that must not overlap the hypervisor's:** the cluster
   network, the service network, and the machine network (the hypervisor's pod
-  network, **10.132.0.0/14 on compliant-dev-workload0**, which the chart does not
+  network, which the chart does not
   default for you: andalusia sets it explicitly, and moves its own cluster network
-  to 10.140.0.0/14 and its service network to 172.33.0.0/16 so neither overlaps).
+  and service network off the default ranges so neither overlaps).
 - **Two addresses.** The **API address** comes from the **hub's** pool. The
   **ingress address** comes from the **hypervisor's** MetalLB pool (they are
   different clusters). Both must be free; check the network record in oac-apps
@@ -340,7 +340,7 @@ HyperShift removes kubeadmin once oauth-openshift is up.
 curl -sk -o /dev/null -D - "https://oauth-<cluster>.<hcp-int domain>/oauth/authorize?client_id=openshift-cli-client&response_type=code&code_challenge=<any valid S256>&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2Fcallback" | grep -i ^location
 ```
 
-**Done when:** the redirect goes to `sso.massopen.cloud`, not to `/login`. A
+**Done when:** the redirect goes to the SSO host, not to `/login`. A
 `/login` redirect means the OAuth server has **no identity provider**, which
 shows the stock username and password form and cannot work. The cause on
 2026-12-17 was a cluster with no running worker (below).

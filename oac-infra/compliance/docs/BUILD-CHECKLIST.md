@@ -314,7 +314,7 @@ Only after the hub **and the hypervisor** pass `verify.sh`. There are no switch,
 - [ ] **D6. Per-cluster component values** (nine files for andalusia). No Portworx or nfs-tls. GPU Operator in container mode, only if it has GPUs.
 - [ ] **D7. Merge** the oac-apps PR. Watch `oc -n clusters get hostedcluster,nodepool` on the hub and `oc -n clusters-<cluster> get vm,vmi,svc` on the hypervisor. Expect the HostedCluster Available in about an hour.
 - [ ] **D8. Kubeconfig, then OIDC keys** (`setup-oidc.sh -f -n`) as soon as the API answers, then merge the moc-aws PR.
-- [ ] **D9. Check SSO:** the OAuth authorize URL must redirect to `sso.massopen.cloud`, not to `/login`.
+- [ ] **D9. Check SSO:** the OAuth authorize URL must redirect to the SSO host, not to `/login`.
 - [ ] **D10. GPU pool, when needed:** `replicas: 0` to `1` in git. It costs money. Check the GPUs and run `vms/gpu/test-gpu-hosted-cluster.sh`. Scale back to 0 in git.
 - [ ] **D11. The hypervisor's namespace** `clusters-<cluster>` needs a quota only (add it to the hypervisor's `namespace-guardrails-app.yaml`). Set `GPU_CLAIM_ALLOW_NS` to a regex naming every VM cluster's namespace for the hypervisor's `verify.sh`.
 - [ ] **D12. ACS, scan, verify, baseline** as B9 to B11. **After every restart, re-initialise AIDE** in the guest.

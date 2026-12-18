@@ -63,7 +63,7 @@ tracking issue that links each PR. Request a named reviewer on each PR.
 |---|---|---|---|---|
 | I1 | FlashBlade realm | `everpure-moc` `realms.yaml` (#26) | FlashBlade admins | PR merged |
 | I2 | Realm playbook run | `everpure-moc` `ansible/flashblade-realm.yaml` | FlashBlade admins | `cluster/<hub>/portworx` exists |
-| I3 | Signing keys in S3, issuer set | `oac-apps/bootstrap/setup-oidc.sh`; needs S3 write on `oac-clusters-oidc`, which only the `moc-aws-cluster-operators` group has (the `ClusterOperatorAccess` permission set). Get that membership in its own moc-aws PR first | Hub owner | The OIDC document is public, and the hub's issuer matches it |
+| I3 | Signing keys in S3, issuer set | `oac-apps/bootstrap/setup-oidc.sh`; needs S3 write on the OIDC bucket, which only the `moc-aws-cluster-operators` group has (the `ClusterOperatorAccess` permission set). Get that membership in its own moc-aws PR first | Hub owner | The OIDC document is public, and the hub's issuer matches it |
 | I4 | OIDC provider and `eso-<hub>`, `cert-manager-<hub>` roles | `moc-aws` `openshift_oidc_clusters`, `cert-manager-policies.tf` (#53). The PR can open on day one, but merge it after I3: AWS reads the hub's OIDC document when it creates the provider, and the apply fails with "Please check .well-known/openid-configuration" otherwise (moc-aws #60, where the fix was to upload and re-run the apply). The same holds for each hosted cluster: upload its documents (`setup-oidc.sh -n` with its kubeconfig; HyperShift already sets the issuer) before its entry merges | moc-aws maintainers | `cluster/<hub>/aws-oidc` exists |
 | I5 | Storage VLAN untagged on each node's second port, reaching DHCP, the gateway and the FlashBlade | Switch configuration | Network admins | Each node's `br-storage` has a DHCP lease (after I6) |
 | I6 | The hub's values: `external-secrets.yaml`, and `portworx.yaml` with `portworx.tls: true` (CCI-MOC/oac-apps#148), which also picks the TLS export policy (#179) | `oac-apps` `values/<hub>/local-cluster/` (#142) | Hub owner | `hub-external-secrets` and `hub-portworx` Synced; `pure-fb-nfsv4` mounts with `xprtsec=tls` |
@@ -225,7 +225,7 @@ In `ai-ivp` (`open-accelerator` branch), as upstream, plus:
    **to verify (E6)**. Do not install without it: adding it later means a
    rebuild.
 4. **Service account issuer:** set `serviceAccountIssuer` to
-   `https://oac-clusters-oidc.s3.us-east-1.amazonaws.com/<hub>` in the
+   `<oidc-bucket-url>/<hub>` in the
    install configuration. Setting it later, as `setup-oidc.sh` offers to,
    invalidates every service account token and restarts most pods.
    Where OAC's install templates take it is **to verify**.

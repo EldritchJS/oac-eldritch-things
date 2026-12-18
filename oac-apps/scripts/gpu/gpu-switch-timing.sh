@@ -12,13 +12,12 @@
 # Refuses to run if anything is actually using a GPU.
 #
 # Usage:
-#   scripts/gpu/gpu-switch-timing.sh                      # default node, both directions
-#   scripts/gpu/gpu-switch-timing.sh -n <node>            # pick the node
+#   scripts/gpu/gpu-switch-timing.sh -n <node>            # the node (or set NODE)
 #   scripts/gpu/gpu-switch-timing.sh -n <node> -o         # one way only, leave it switched
 #
 set -uo pipefail
 
-NODE="${NODE:-moc-r4pcc02u15}"
+NODE="${NODE:-}"
 DEVICE_RESOURCE="${DEVICE_RESOURCE:-nvidia.com/GH100_H100_SXM5_80GB}"
 GPU_NS="${GPU_NS:-nvidia-gpu-operator}"
 TIMEOUT="${TIMEOUT:-1200}"      # seconds per direction
@@ -42,6 +41,7 @@ say() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 command -v oc >/dev/null || die "oc not found"
+[ -n "$NODE" ] || die "no node: pass -n <node> or set NODE"
 oc get node "$NODE" >/dev/null 2>&1 || die "node $NODE not found"
 
 # ---------------------------------------------------------------- safety ----
