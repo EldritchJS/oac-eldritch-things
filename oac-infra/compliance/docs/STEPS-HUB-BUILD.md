@@ -667,7 +667,7 @@ different, fix `portworx.yaml` by PR.
 
 ## What you have now
 
-The next document is [STEPS-HUB-COMPLIANCE.md](STEPS-HUB-COMPLIANCE.md).
+The next document is STEPS-HUB-COMPLIANCE.md (`oac-apps/compliance/docs/STEPS-HUB-COMPLIANCE.md`).
 
 A hub that is installed, encrypted against Tang, reachable, running Argo CD
 and serving storage over TLS. Not yet done, and the next document's job: the

@@ -415,7 +415,7 @@ be wrong while it says `Ready`. The commands are in runbook 13.6; each is
   (runbook 13.4).
 - AIDE will flag every node after a node is added or removed. Check what
   changed, then re-initialise, one node at a time:
-  `KUBECONFIG=$HUB $OAT/oac-infra/compliance/tools/aide-reinit.sh --all`
+  `KUBECONFIG=$HUB $OAT/oac-apps/compliance/tools/aide-reinit.sh --all`
   (the plan), then the same with `--apply`. **`--all`** because a node change
   rewrites files on every node, and without it the script plans only for the
   nodes AIDE already reports `Failed` (runbook 13.8).

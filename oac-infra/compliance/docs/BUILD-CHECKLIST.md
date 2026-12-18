@@ -48,7 +48,7 @@ for r in oac-apps oac-infra; do [ -d "$OAT/$r/.git" ] && echo "ok   $r" || echo 
 
 ## A. A hub
 
-The long form of this part, up to a working hub, is [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) (steps A1 to A13 here). The rest of the hub (node hardening, AIDE, ACS, the etcd backup record, the scans) is [STEPS-HUB-COMPLIANCE.md](STEPS-HUB-COMPLIANCE.md) (A14 to A18).
+The long form of this part, up to a working hub, is [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) (steps A1 to A13 here). The rest of the hub (node hardening, AIDE, ACS, the etcd backup record, the scans) is STEPS-HUB-COMPLIANCE.md (`oac-apps/compliance/docs/STEPS-HUB-COMPLIANCE.md`) (A14 to A18).
 
 ### Before the hardware
 
@@ -156,8 +156,8 @@ oc wait mcp/master --for=condition=Updated --timeout=180m
 - [ ] **A15. Re-initialise AIDE**, one node at a time, after you have looked at what changed:
 
 ```
-KUBECONFIG=$HUB $OAT/oac-infra/compliance/tools/aide-reinit.sh          # plan
-KUBECONFIG=$HUB $OAT/oac-infra/compliance/tools/aide-reinit.sh --apply
+KUBECONFIG=$HUB $OAT/oac-apps/compliance/tools/aide-reinit.sh          # plan
+KUBECONFIG=$HUB $OAT/oac-apps/compliance/tools/aide-reinit.sh --apply
 ```
 Expect: `Succeeded` on every node in `fileintegritynodestatuses`.
 
@@ -178,7 +178,7 @@ export KUBECONFIG=$HUB
 for s in $(oc -n openshift-compliance get compliancescans -o name); do
   oc -n openshift-compliance annotate $s compliance.openshift.io/rescan= --overwrite; done
 oc -n openshift-compliance get compliancescans        # all DONE, about 15 minutes
-cd $OAT/oac-infra/compliance/tests && ./verify.sh
+cd $OAT/oac-apps/compliance/tests && ./verify.sh
 ```
 Expect: every FAIL fixed or in the known list (4.14). Save the first results as `tests/baseline-<hub>.txt`.
 
@@ -186,7 +186,7 @@ Expect: every FAIL fixed or in the known list (4.14). Save the first results as 
 
 ## B. A hosted workload cluster
 
-The long form of this part, one action per step, is [STEPS-HOSTED-CLUSTER.md](STEPS-HOSTED-CLUSTER.md).
+The long form of this part, one action per step, is STEPS-HOSTED-CLUSTER.md (`oac-apps/compliance/docs/STEPS-HOSTED-CLUSTER.md`).
 
 Only after the hub passes A18.
 
@@ -223,7 +223,7 @@ HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 CLUSTER_NAME=<cluster> bootstrap/setup-acs.sh
 - [ ] **B11. Scan and verify:**
 
 ```
-HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 $OAT/oac-infra/compliance/tests/verify.sh
+HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 $OAT/oac-apps/compliance/tests/verify.sh
 ```
 Expect: two known rules, `cluster-wide-proxy-set` and `configure-network-policies-namespaces` (6.6). Then `rm -P $W0`.
 
@@ -302,7 +302,7 @@ KUBECONFIG=$HUB $R delete-node <node> --apply
 
 ## D. A VM-backed hosted cluster
 
-The long form of this part is [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
+The long form of this part is STEPS-VM-HOSTED-CLUSTER.md (`oac-apps/compliance/docs/STEPS-VM-HOSTED-CLUSTER.md`).
 Only after the hub **and the hypervisor** pass `verify.sh`. There are no switch,
 `oac-infra`, wipe or Agent steps: the workers are VMs.
 

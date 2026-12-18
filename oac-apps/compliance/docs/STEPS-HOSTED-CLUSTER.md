@@ -7,16 +7,16 @@
 > compliance marker or encryption, are not covered, and following these steps
 > will turn the compliance parts on.
 
-The long version of Part B of [BUILD-CHECKLIST.md](BUILD-CHECKLIST.md): a
+The long version of Part B of BUILD-CHECKLIST.md (`oac-infra/compliance/docs/BUILD-CHECKLIST.md`): a
 cluster whose control plane runs on the hub and whose workers are bare-metal
 nodes, from the decision to build it to a scanned, verified cluster. One step
 is one action in one place. Each says **Where**, **Do** and **Done when**. The
 reasons and the failure stories are in
-[HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md) sections 5 and 6;
+HUB-AND-CLUSTER-RUNBOOK.md (`oac-infra/compliance/docs/HUB-AND-CLUSTER-RUNBOOK.md`) sections 5 and 6;
 section numbers like 6.3 are its. It is written to follow
-[STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) and
+STEPS-HUB-BUILD.md (`oac-infra/compliance/docs/STEPS-HUB-BUILD.md`) and
 [STEPS-HUB-COMPLIANCE.md](STEPS-HUB-COMPLIANCE.md), and the node-level steps
-reuse [STEPS-HUB-WORKER.md](STEPS-HUB-WORKER.md).
+reuse STEPS-HUB-WORKER.md (`oac-infra/compliance/docs/STEPS-HUB-WORKER.md`).
 A hosted cluster whose workers are VMs on another cluster is a different build:
 see [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
 
@@ -149,7 +149,7 @@ table, as in STEPS-HUB-BUILD.md step 8d.
 ### Step 4. Wipe each node, with a record
 
 **Where:** each node's BMC. Same procedure as steps 2 and 3 of
-[STEPS-HUB-WORKER.md](STEPS-HUB-WORKER.md), with one difference: **a hosted
+STEPS-HUB-WORKER.md (`oac-infra/compliance/docs/STEPS-HUB-WORKER.md`), with one difference: **a hosted
 cluster's worker keeps its hardware RAID1** (it needs no second disk), so skip
 the RAID-off step. The wipe covers the RAID volume.
 
@@ -256,7 +256,7 @@ step 9. Copy a sibling. **Every sibling is a virtualization cluster**
 virtualization, hypervisor, portworx labels), and nobody has built a general-worker-only
 cluster, so remove what you do not want rather than add what is missing and change what the
 cluster's name, networks and pools change. The commit message rules are in
-[STEPS-HUB-WORKER.md](STEPS-HUB-WORKER.md) step 6.
+STEPS-HUB-WORKER.md (`oac-infra/compliance/docs/STEPS-HUB-WORKER.md`) step 6.
 
 **Do 8a:** create `hosted-clusters/<hub>/<cluster>/values.yaml`. The fields a
 real one has (from `se-prod-workload0`; copy its comments too):
@@ -537,7 +537,7 @@ for s in $(KUBECONFIG=$W0 oc -n openshift-compliance get compliancescans -o name
   KUBECONFIG=$W0 oc -n openshift-compliance annotate $s compliance.openshift.io/rescan= --overwrite
 done
 KUBECONFIG=$W0 oc -n openshift-compliance get compliancescans              # wait: all DONE
-cd $OAT/oac-infra/compliance/tests
+cd $OAT/oac-apps/compliance/tests
 HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 ./verify.sh
 ```
 

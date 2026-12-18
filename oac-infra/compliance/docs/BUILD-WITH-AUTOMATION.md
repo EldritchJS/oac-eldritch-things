@@ -49,11 +49,11 @@ image; in oac-apps `bootstrap/` and `scripts/`.
 | A7 | Service account issuer and OIDC keys | **Automated, with a decision.** `bootstrap/setup-oidc.sh -f`, which asks before it sets the issuer (4.5). The key upload itself stays manual-by-policy |
 | A8 | The hub's values and the compliance marker, one oac-apps PR | **By hand** (4.6, 4.10): copy compliant-dev-infra's, change names and networks. |
 | A9 | Bootstrap Argo | **Automated.** `bootstrap/setup-gitops.sh`, then `helm template bootstrap ./bootstrap --set hubName=<hub> \| oc apply -f -` (4.7) |
-| A10 | Storage is TLS only, before any volume | **Automated check.** `compliance/tests/hub-preflight.sh <hub>`, every check PASS (4.8) |
+| A10 | Storage is TLS only, before any volume | **Automated check.** `oac-apps/compliance/tests/hub-preflight.sh <hub>`, every check PASS (4.8) |
 | A11 | ACS: init bundle, taint workaround, SecuredCluster | **Automated:** `HUB_KUBECONFIG=$HUB KUBECONFIG=$HUB CLUSTER_NAME=<hub> bootstrap/setup-acs.sh`. Otherwise by hand, 4.11 and 4.11a |
 | A12 | Record the etcd backup volume outside the hub | **By hand**, on purpose (4.12): `Retain` on the PV and the FlashBlade volume name into Secrets Manager |
-| A13 | Node hardening roll, then AIDE | **By hand** to pause, merge and unpause the pools (4.10). Then **automated:** `compliance/tools/aide-reinit.sh` (plan), `--apply` after you have read what changed. One node at a time |
-| A14 | Scan, verify, archive the baseline | **Automated checks.** Rescan, then `compliance/tests/verify.sh`. Archive the first results (4.14) |
+| A13 | Node hardening roll, then AIDE | **By hand** to pause, merge and unpause the pools (4.10). Then **automated:** `oac-apps/compliance/tools/aide-reinit.sh` (plan), `--apply` after you have read what changed. One node at a time |
+| A14 | Scan, verify, archive the baseline | **Automated checks.** Rescan, then `oac-apps/compliance/tests/verify.sh`. Archive the first results (4.14) |
 
 ## B. A hosted workload cluster
 
@@ -68,7 +68,7 @@ Only after the hub passes `verify.sh` (runbook 5).
 | B5 | Approve and label the Agents | **Automated, unproven:** `infra/update-agents.yaml` in oac-infra (matches by BMC address). `--check` matched all four workload0 hosts; never run for real. Otherwise by hand, 6.2 |
 | B6 | Merge the `hosted-clusters` entry; get the admin kubeconfig | **By hand** (6.3). Then check the new worker: default route, `br-storage`, nameserver |
 | B7 | Compliance values, ACS, audit forwarding | Values and audit forwarding **by hand** (6.5). ACS **automated:** `HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 CLUSTER_NAME=<cluster> bootstrap/setup-acs.sh` |
-| B8 | Scan and verify | **Automated checks.** `HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 compliance/tests/verify.sh` (6.6). Expect the two known rules |
+| B8 | Scan and verify | **Automated checks.** `HUB_KUBECONFIG=$HUB KUBECONFIG=$W0 oac-apps/compliance/tests/verify.sh` (6.6). Expect the two known rules |
 
 If a fix is fighting Argo CD self-heal, `scripts/pause-app-sync.sh <app>` and
 `scripts/resume-app-sync.sh <app>` (11.1).
@@ -88,14 +88,14 @@ The runbook's section 13, in order. Add the new node before retiring the old.
 | C7 | The five checks | **By hand** (13.6): LUKS and Tang on both disks, `/dev/mapper/lvms` and `vg0`, one default route via `br-ex`, `br-storage` with the port and an address, the FlashBlade from a storage-network pod |
 | C8 | Retire the old node | **Automated, in order.** `compliance/tools/retire-workers.sh plan <node>`, then `cordon`, `move-etcd`, `drain` with `--apply`, then `bmc-node.sh ... poweroff`, then `delete-node --apply`. Name every outgoing node on every step (13.7) |
 | C9 | Remove the node from the lists | **By hand**, one PR each (13.7) |
-| C10 | AIDE | **Automated.** `compliance/tools/aide-reinit.sh --all --apply` after a node was added or removed |
+| C10 | AIDE | **Automated.** `oac-apps/compliance/tools/aide-reinit.sh --all --apply` after a node was added or removed |
 
 ## D. A VM-backed hosted cluster
 
 A hosted cluster whose workers are KubeVirt VMs on a hypervisor cluster (andalusia
 on compliant-dev-workload0). Only after the hub **and the hypervisor** pass
 `verify.sh`. No switch, `oac-infra` or wipe steps: the workers are VMs. The long
-form is [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
+form is STEPS-VM-HOSTED-CLUSTER.md (`oac-apps/compliance/docs/STEPS-VM-HOSTED-CLUSTER.md`).
 
 | # | Step | How |
 |---|---|---|

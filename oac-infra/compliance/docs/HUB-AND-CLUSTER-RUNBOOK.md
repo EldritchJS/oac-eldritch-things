@@ -610,7 +610,7 @@ oc annotate fileintegrity all-nodes -n openshift-file-integrity \
 oc get fileintegritynodestatuses -n openshift-file-integrity   # Succeeded on every node
 ```
 
-`compliance/tools/aide-reinit.sh` does the loop. With `KUBECONFIG` set it only plans: it
+`oac-apps/compliance/tools/aide-reinit.sh` does the loop. With `KUBECONFIG` set it only plans: it
 lists the nodes AIDE reports Failed, prints the paths each Failed result
 names, and marks any path the AIDE row in section 9.1 does not call expected.
 `--apply` then annotates one node, waits for the operator to take the
@@ -805,7 +805,7 @@ loaded by a ruler and evaluating (T-28) - because each of those fails
 silently and leaves the rest looking healthy.
 
 ```
-cd ~/oat/oac-infra/compliance/tests
+cd ~/oat/oac-apps/compliance/tests
 KUBECONFIG=$HUB ./verify.sh
 ```
 
