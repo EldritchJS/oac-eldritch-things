@@ -19,6 +19,7 @@ read the runbook's section 9.
 ```
 export OAT=<base directory>               # eg /tmp/build, or wherever the three repos are
 export BMCPW=<bmc pw file>                # BMC passwords, one "label: password" per line; never printed or committed
+export KUBE_PATH=<kubeconfig dir>         # a private directory (chmod 700) for kubeconfigs, outside every repo
 export HUB=$KUBE_PATH/kubeadmin-<hub>     # the hub's kubeconfig, kept out of every repo
 export SM=<secrets manager aws profile>   # AWS_PROFILE for Secrets Manager
 export CO=<cluster operator aws profile>
