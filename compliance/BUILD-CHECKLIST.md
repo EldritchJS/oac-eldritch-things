@@ -39,6 +39,8 @@ for r in oac-apps oac-infra oac-eldritch-things; do [ -d "$OAT/$r/.git" ] && ech
 
 ## A. A hub
 
+The long form of this part, up to a working hub, is [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) (steps A1 to A13 here).
+
 ### Before the hardware
 
 - [ ] **A1. Day-one requests** (DNS, AWS roles, Keycloak, FlashBlade realm). **By hand**, in parallel, runbook 2 and 3.

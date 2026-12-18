@@ -188,7 +188,7 @@ needs new entries; it cannot reuse the old ones.
 
 ## 4. The hub
 
-Upstream: oac-apps `docs/infra-cluster-deployment.md`. Why each step:
+Upstream: oac-apps `docs/hub-cluster-deployment.md`. Why each step:
 [BUILD.md](BUILD.md) Part 1.
 
 ### 4.1 Layout and hardware
