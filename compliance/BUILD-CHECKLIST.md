@@ -39,7 +39,7 @@ for r in oac-apps oac-infra oac-eldritch-things; do [ -d "$OAT/$r/.git" ] && ech
 
 ## A. A hub
 
-The long form of this part, up to a working hub, is [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) (steps A1 to A13 here).
+The long form of this part, up to a working hub, is [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) (steps A1 to A13 here). The rest of the hub (node hardening, AIDE, ACS, the etcd backup record, the scans) is [STEPS-HUB-COMPLIANCE.md](STEPS-HUB-COMPLIANCE.md) (A14 to A18).
 
 ### Before the hardware
 

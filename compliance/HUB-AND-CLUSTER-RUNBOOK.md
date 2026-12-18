@@ -609,7 +609,7 @@ oc get fileintegritynodestatuses -n openshift-file-integrity   # Succeeded on ev
 
 `tools/aide-reinit.sh` does the loop. With `KUBECONFIG` set it only plans: it
 lists the nodes AIDE reports Failed, prints the paths each Failed result
-names, and marks any path the AIDE rows in section 12 do not call expected.
+names, and marks any path the AIDE row in section 9.1 does not call expected.
 `--apply` then annotates one node, waits for the operator to take the
 annotation and for that node to report a newer Succeeded, and moves on. It
 refuses while a MachineConfigPool is updating, and refuses on an unexpected

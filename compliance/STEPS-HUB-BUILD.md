@@ -575,8 +575,10 @@ the root-disk Tang list, `imageConfig`; copy a sibling's) and the marker
 **Do 17c:** the compliance components read their own values files under
 `values/<hub>/local-cluster/`: `compliance-operator`, `compliance-node-hardening`,
 `audit-logging`, `etcd-backup`, `file-integrity`, `rhacs`,
-`namespace-guardrails-app`. Copy a sibling's; the next document says what to
-change in each.
+`namespace-guardrails-app`. Copy a sibling's, **but empty the lists that name the
+sibling's hosted clusters** (`etcd-backup.yaml` `hostedClusters`, and
+`audit-logging.yaml` `logAlerts.ruleNamespaces` and `auditWriters.clusters`),
+or those apps will not sync. The next document says what else to change in each.
 
 **Set the storage values so that storage is TLS-only from the first volume:**
 `portworx.yaml` and `nfs-tls.yaml` go in the same PR. Set etcd encryption
@@ -648,6 +650,8 @@ as a port and an address, and the `interface` in `portworx.yaml` is the name
 different, fix `portworx.yaml` by PR.
 
 ## What you have now
+
+The next document is [STEPS-HUB-COMPLIANCE.md](STEPS-HUB-COMPLIANCE.md).
 
 A hub that is installed, encrypted against Tang, reachable, running Argo CD
 and serving storage over TLS. Not yet done, and the next document's job: the
