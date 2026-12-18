@@ -17,9 +17,9 @@ read the runbook's section 9.
   (`$OAT/oac-apps`, `$OAT/oac-infra`, `$OAT/oac-eldritch-things`). Anywhere will do:
 
 ```
-export OAT=~/oat                          # or /tmp/build, or wherever the three repos are
-export BMCPW=~/bmcpw.txt                  # BMC passwords, one "label: password" per line; never printed or committed
-export HUB=~/kubeadmin-<hub>              # the hub's kubeconfig, kept out of every repo
+export OAT=<base directory>               # eg /tmp/build, or wherever the three repos are
+export BMCPW=<bmc pw file>                # BMC passwords, one "label: password" per line; never printed or committed
+export HUB=$KUBE_PATH/kubeadmin-<hub>     # the hub's kubeconfig, kept out of every repo
 export SM=<secrets manager aws profile>   # AWS_PROFILE for Secrets Manager
 export CO=<cluster operator aws profile>
 bmc() { $OAT/oac-eldritch-things/tools/bmc-node.sh --bmc "$BMC" --serial "$SERIAL" \
