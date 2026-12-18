@@ -679,7 +679,7 @@ print(int((datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()//3600
   fi
   if ! oc get cronjob etcd-backup -n "$ns" >/dev/null 2>&1; then
     bad "no etcd-backup CronJob in $ns — etcd is not being backed up"
-    info "See manifests/15-etcd-backup.yaml"
+    info "See the etcd-backup chart (oac-apps charts/etcd-backup)"
     return
   fi
   [ "$(jp cronjob etcd-backup "$ns" '{.spec.suspend}')" = "true" ] \
@@ -719,7 +719,7 @@ print(int((datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()//3600
   elif [ "$img" = "$cur" ]; then
     ok "backup job image is the current release's cli image"
   else
-    warn "backup job image is not the current release's cli — refresh the digest in manifests/15-etcd-backup.yaml, or the etcd-backup chart's values"
+    warn "backup job image is not the current release's cli — refresh the digest in the etcd-backup chart's values"
     info "job: ${img##*@}"; info "now: ${cur##*@}"
   fi
 
@@ -813,7 +813,7 @@ kubevirt_kubelet_tls() {
 # actually running and clean on every node. A Failed node means a watched
 # file under /boot, /root, /usr or /etc changed since the baseline -- an
 # intended change (GPU modality switch, manual fix) needs a re-init, anything
-# else needs investigating. Manifest: manifests/20-file-integrity.yaml.
+# else needs investigating. Chart: oac-apps charts/file-integrity.
 run_t16() {
   hdr "T-16  File integrity monitoring on every node (SI-7)"
   local ns=openshift-file-integrity phase nodes n res bad_nodes=""
