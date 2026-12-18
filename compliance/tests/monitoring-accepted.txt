@@ -1,0 +1,50 @@
+# ServiceMonitors that collect nothing, accepted as recorded gaps for
+# verify.sh T-27. One per line: <namespace>/<name> <reason>. Anything not
+# listed here FAILs.
+#
+# A ServiceMonitor that collects nothing leaves its namespace looking
+# monitored while no data arrives. Only the absence of metrics gives it
+# away, which is why this check exists.
+#
+# T-27 was rewritten on 2026-11-30 (MOC-issues #836) to ask the scrape
+# rather than the Kubernetes event. The event-based version read
+# reason=InvalidConfiguration, and events outlive the fault by their TTL, so
+# it lagged in both directions: it kept reporting the six rejections below
+# after oac-apps#302 and #310 had fixed them, and - the half that mattered -
+# a monitor rejected longer ago than the TTL leaves no event at all, so a
+# namespace dead for days was exactly what it could not see.
+#
+# The six fixed entries are gone from this file as a result. They are listed
+# here for the record, all verified scraped on 2026-11-30: metallb-system
+# controller-monitor and speaker-monitor, external-dns-operator, patch-
+# operator, openshift-storage lvms-operator, openshift-nfd nfd-controller-
+# manager. Fixed by oac-apps#302 (the cluster-monitoring label) and #310
+# (letting the scrape through the namespace's own default-deny).
+#
+# Two more are gone as of 2026-12-09: nvidia-gpu-operator nvidia-dcgm-exporter
+# and nvidia-node-status-exporter on compliant-dev-workload0. That cluster runs
+# the GPU Operator in vfio mode, where no exporter pods exist, so the monitors
+# selected nothing. oac-apps#385 turns the DCGM, exporter and node-status
+# components and their ServiceMonitor off in its values (MOC-issues #838), so
+# the configuration no longer claims metrics that are not collected.
+#
+# What replaced them is what the event-based check never saw. Entries below
+# were found by reading the target list in both Prometheus stacks.
+#
+# Not listed, and not a gap: OpenShift ships duplicate ServiceMonitors
+# labelled monitoring.openshift.io/collection-profile for profiles the
+# cluster is not running - six here for "minimal" while the cluster runs
+# "full". T-27 skips those by the label, because it is a property of the
+# platform rather than a gap on any one cluster.
+
+clusters-andalusia/catalog-operator hosted control plane; the scrape arrives and is refused with HTTP 401 by OLM's own endpoint, so this is a credentials question, not a rejected monitor and not a NetworkPolicy. Same on every hosted cluster. Tracked with the other hosted-cluster monitoring questions
+clusters-andalusia/olm-operator as above, same hosted cluster
+clusters-compliant-dev-workload0/catalog-operator as above, on the other hosted control plane
+clusters-compliant-dev-workload0/olm-operator as above, on the other hosted control plane
+openshift-image-registry/image-registry the internal registry is managementState=Removed on this hub, so there are no registry pods for the monitor to select. The monitor ships with the operator regardless. Remove this line if a registry is ever enabled here
+openshift-logging/logging-loki-ruler-monitor the LokiStack declares no `rules`, so the operator deploys no ruler pods and the monitor selects nothing. Expected until log-based alerting is configured; pairs with the alerting work on MOC-issues #784
+openshift-cluster-node-tuning-operator/node-tuning-operator hosted cluster: the operator itself runs in the management cluster, so the guest holds only the tuned daemonset. The Service exists with no endpoints
+openshift-cluster-storage-operator/cluster-storage-operator hosted cluster, as above
+openshift-network-operator/network-operator hosted cluster, as above; the guest holds only the iptables-alerter daemonset
+openshift-operators/operator-controller-manager-metrics-monitor the RHTAS operator's own monitor, shipped in its CSV (rhtas-operator.v1.5.2) and re-applied by the operator, so it cannot be edited here. It authenticates with bearerTokenFile, which user workload monitoring rejects ("accesses file system via bearer token file"), and its tlsConfig.serverName names the openshift-rhtas-operator namespace while the operator is installed in openshift-operators, so it would fail verification even if admitted. Only the operator's own controller metrics are lost. A monitor we own, using authorization from a secret, would collect them (MOC-issues #881)
+openshift-pipelines/openshift-pruner-monitor the TektonConfig sets tektonpruner.disabled: true, so no tekton-pruner-controller pods exist and the monitor's selector (app=tekton-pruner-controller) matches nothing. The installer set ships the monitor regardless. Remove this line if the pruner is ever enabled (MOC-issues #881)
