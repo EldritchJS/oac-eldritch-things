@@ -7,7 +7,7 @@
 > compliance marker or encryption, are not covered, and following these steps
 > will turn the compliance parts on.
 
-How to build a hub, a hosted workload cluster, or a hub worker, using the
+How to build a hub, a hosted workload cluster, a VM-backed hosted cluster, or a hub worker, using the
 scripts where they exist. Every step says **Automated** (a tool does it) or
 **By hand** (a person does it, and the runbook says how). It is the same
 build as [HUB-AND-CLUSTER-RUNBOOK.md](HUB-AND-CLUSTER-RUNBOOK.md): that file
@@ -89,6 +89,24 @@ The runbook's section 13, in order. Add the new node before retiring the old.
 | C8 | Retire the old node | **Automated, in order.** `tools/retire-workers.sh plan <node>`, then `cordon`, `move-etcd`, `drain` with `--apply`, then `bmc-node.sh ... poweroff`, then `delete-node --apply`. Name every outgoing node on every step (13.7) |
 | C9 | Remove the node from the lists | **By hand**, one PR each (13.7) |
 | C10 | AIDE | **Automated.** `tools/aide-reinit.sh --all --apply` after a node was added or removed |
+
+## D. A VM-backed hosted cluster
+
+A hosted cluster whose workers are KubeVirt VMs on a hypervisor cluster (andalusia
+on compliant-dev-workload0). Only after the hub **and the hypervisor** pass
+`verify.sh`. No switch, `oac-infra` or wipe steps: the workers are VMs. The long
+form is [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
+
+| # | Step | How |
+|---|---|---|
+| D1 | Requests: Keycloak client, moc-aws roles | **By hand**, in parallel |
+| D2 | The hub can reach the hypervisor (`hcp-config` `hypervisorClusters`) | **By hand**, only for the first VM cluster on that hypervisor |
+| D3 | The hypervisor's side: `hypervisor-cluster.yaml`, the ingress address in its `metallb.yaml` | **By hand** |
+| D4 | The cluster's values: `platform.kubevirt`, pools, networks, addresses, and one pool that stays up | **By hand**, from andalusia's values. No encryption in the guest: the FlashBlade encrypts at rest |
+| D5 | Per-cluster component values (GPU operator, NFD if it has GPUs; no Portworx) | **By hand** |
+| D6 | Merge; admin kubeconfig; OIDC keys; moc-aws; SSO check | **By hand**, as B6 and the OIDC steps. **Automated:** `setup-oidc.sh -f -n` |
+| D7 | GPU pool: scale up in git, check the GPUs | **By hand** to scale; **automated check:** `vms/gpu/test-gpu-hosted-cluster.sh` |
+| D8 | The hypervisor's namespace quota and NetworkPolicy; ACS; scan and verify | **By hand** for the namespace; ACS and verify as B7 and B8 |
 
 ## What is still by hand, in one list
 

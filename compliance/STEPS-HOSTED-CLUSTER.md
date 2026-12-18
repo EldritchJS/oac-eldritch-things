@@ -17,6 +17,8 @@ section numbers like 6.3 are its. It is written to follow
 [STEPS-HUB-BUILD.md](STEPS-HUB-BUILD.md) and
 [STEPS-HUB-COMPLIANCE.md](STEPS-HUB-COMPLIANCE.md), and the node-level steps
 reuse [STEPS-HUB-WORKER.md](STEPS-HUB-WORKER.md).
+A hosted cluster whose workers are VMs on another cluster is a different build:
+see [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
 
 **This one has not been followed cold.** It was written from the runbook, the
 repos as they are on 2026-12-18, and two real clusters' values

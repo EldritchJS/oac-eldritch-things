@@ -14,7 +14,8 @@ The reasons, the failure modes and the exact values are in
 4.3 are its. A step marked **by hand** has no tool, and the runbook says how.
 
 Do one part at a time: **A** a hub, **B** a hosted workload cluster on it,
-**C** a worker added to a hub. Stop at the first Expect that does not hold and
+**C** a worker added to a hub, **D** a hosted cluster whose workers are VMs on
+a hypervisor cluster. Stop at the first Expect that does not hold and
 read the runbook's section 9.
 
 ## Set up once
@@ -297,6 +298,27 @@ KUBECONFIG=$HUB $R delete-node <node> --apply
 ```
 - [ ] **C12. Take the old node out of the lists**, one PR each, and release its switch ports.
 - [ ] **C13. Re-initialise AIDE** after a node was added or removed: `aide-reinit.sh --all --apply`.
+
+## D. A VM-backed hosted cluster
+
+The long form of this part is [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
+Only after the hub **and the hypervisor** pass `verify.sh`. There are no switch,
+`oac-infra`, wipe or Agent steps: the workers are VMs.
+
+- [ ] **D1. Decide** the name, the hypervisor, the pools (**always one pool that stays up**, no GPUs), three non-overlapping networks and two addresses: the API address from the hub's pool, the ingress address from the **hypervisor's** pool.
+- [ ] **D2. Requests, in parallel:** a Keycloak client (secret at `cluster/<hub>/hostedcluster/<cluster>/keycloak-oidc`, property `client_secret`) and the `moc-aws` roles. Leave the moc-aws PR **unmerged** until D8.
+- [ ] **D3. Check the hub reaches the hypervisor:** `KUBECONFIG=$HUB oc -n clusters get secret <hyp>-kubeconfig`. If missing, this is the hypervisor's first VM cluster: add it to the hub's `hcp-config.yaml` `hypervisorClusters`.
+- [ ] **D4. On the hypervisor:** add the cluster to `hypervisor-cluster.yaml` `hostedClusters`, and its ingress pool, pinned and limited to `clusters-<cluster>`, to the hypervisor's `metallb.yaml`.
+- [ ] **D5. The cluster's values**, copied from andalusia's: `platform.kubevirt`, pools, networks, pinned addresses, `evictionStrategy: None`, `hugepages: 1Gi` and `maxSurge: 0` on a GPU pool. **No disk encryption in the guest** (FlashBlade at rest): record it in `EXCEPTIONS.md`.
+- [ ] **D6. Per-cluster component values** (nine files for andalusia). No Portworx or nfs-tls. GPU Operator in container mode, only if it has GPUs.
+- [ ] **D7. Merge** the oac-apps PR. Watch `oc -n clusters get hostedcluster,nodepool` on the hub and `oc -n clusters-<cluster> get vm,vmi,svc` on the hypervisor. Expect the HostedCluster Available in about an hour.
+- [ ] **D8. Kubeconfig, then OIDC keys** (`setup-oidc.sh -f -n`) as soon as the API answers, then merge the moc-aws PR.
+- [ ] **D9. Check SSO:** the OAuth authorize URL must redirect to `sso.massopen.cloud`, not to `/login`.
+- [ ] **D10. GPU pool, when needed:** `replicas: 0` to `1` in git. It costs money. Check the GPUs and run `vms/gpu/test-gpu-hosted-cluster.sh`. Scale back to 0 in git.
+- [ ] **D11. The hypervisor's namespace** `clusters-<cluster>` needs a quota and a NetworkPolicy. Set `GPU_CLAIM_ALLOW_NS` for the hypervisor's `verify.sh`.
+- [ ] **D12. ACS, scan, verify, baseline** as B9 to B11. **After every restart, re-initialise AIDE** in the guest.
+
+If it shows the stock username and password login, or every Argo app reads `Unknown`: the cluster has no running worker. Check the VM on the hypervisor; a `Paused` VM is restarted with `virtctl restart`.
 
 ---
 
