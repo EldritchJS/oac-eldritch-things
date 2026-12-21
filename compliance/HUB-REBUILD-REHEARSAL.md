@@ -43,10 +43,9 @@ cluster-specific credentials go, the long-lived setup stays.
 
 ## Before anything is torn down
 
-1. **The PRs.** The rebuild should run from `CCI-MOC/main`. #459 (Lars's review)
-   is the one that is not merged; either it merges first, or the hub's
-   `bootstrap` is pointed at the branch again and the log says so. The scripts
-   in #73 and the docs in #74 to #76 are used from local checkouts.
+1. **The PRs.** The rebuild runs from `CCI-MOC/main`, so it waits for #459
+   (Lars's review) to merge (decided 2026-12-21). The scripts in #73 and the
+   docs in #74 to #76 are used from local checkouts.
 2. **A hand-change sweep** of the hub, workload0 and andalusia
    (`oc get ... --show-managed-fields`, as in the 2026-12-08 sweep), so anything
    set by hand is in git. A hand-set value that is not in git is lost.
@@ -59,7 +58,7 @@ cluster-specific credentials go, the long-lived setup stays.
    | --- | --- | --- |
    | Compliance scan results | `compliance-results` bucket, `Retain` PVs in `openshift-compliance` | Copy out; this is evidence |
    | etcd backups of all three clusters | FlashBlade, `Retain` | Stay; note the volume names |
-   | Quay images (`moc-quay` bucket) and Postgres | FlashBlade, `Delete` PVs | Decide: copy, or push again |
+   | Quay images (`moc-quay` bucket) and Postgres | FlashBlade, `Delete` PVs | Copy (decided 2026-12-21) |
    | ACS Central database | `Delete` PV | Starts empty |
    | Loki, Thanos and Prometheus history | `Delete` PVs, buckets | Starts again |
    | andalusia's disks | FlashBlade, `Delete` | Rebuilt; nothing to keep |
