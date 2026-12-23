@@ -796,7 +796,7 @@ run_t15() {
       hubout=$(hub_oc debug "node/$hubnode" -n default --quiet -- chroot /host sh -c \
         "echo $b64 | base64 -d > /tmp/tls-probe.py; python3 /tmp/tls-probe.py $hubargs; rm -f /tmp/tls-probe.py" \
         2>/dev/null | tr -d '\r')
-      if printf '%s\n' "$hubout" | grep -q "	tls13	"; then
+      if printf '%s\n' "$hubout" | grep -q "$(printf '\ttls13\t')"; then
         out=$(printf '%s\n' "$out" | UNREACH="$unreach" awk -F'\t' 'BEGIN{n=split(ENVIRON["UNREACH"],a,"\n"); for(i=1;i<=n;i++) skip[a[i]]=1} !($1 in skip)')
         out=$(printf '%s\n%s\n' "$out" "$hubout")
         via="$unreach"
