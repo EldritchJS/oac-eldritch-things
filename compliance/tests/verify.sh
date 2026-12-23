@@ -753,6 +753,35 @@ run_t15() {
   out=$(python3 "$VERIFY_LIB_DIR/tls-probe.py" "${targets[@]}")
   [ -n "$out" ] || { bad "TLS probe produced no output"; return; }
 
+  # A target this machine cannot connect to at all (a VPN that does not route
+  # the node subnet) is probed again from a hub node, which can. The hub
+  # node's FIPS client cannot offer TLS 1.0/1.1, ChaCha20 or static RSA, so
+  # those four stay ERROR and the target WARNs: TLS 1.3, 1.2 GCM and CBC are
+  # proven, the rest are not. Needs HUB_KUBECONFIG; without it, or if the
+  # hub probe fails, the direct result stands.
+  local unreach="" via="" hubnode hubargs="" hubout t b64
+  unreach=$(printf '%s\n' "$out" | awk -F'\t' '
+    $2=="tls13" && $3=="ERROR" {a[$1]=1}
+    $2=="tls12-gcm" && $3=="ERROR" {b[$1]=1}
+    END {for (k in a) if (b[k]) print k}')
+  if [ -n "$unreach" ] && [ -n "${HUB_KUBECONFIG:-}" ]; then
+    for t in "${targets[@]}"; do
+      printf '%s\n' "$unreach" | grep -qxF "${t%%=*}" && hubargs="$hubargs '$t'"
+    done
+    hubnode=$(hub_oc get nodes -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
+    if [ -n "$hubargs" ] && [ -n "$hubnode" ]; then
+      b64=$(base64 < "$VERIFY_LIB_DIR/tls-probe.py" | tr -d '\n')
+      hubout=$(hub_oc debug "node/$hubnode" -n default --quiet -- chroot /host sh -c \
+        "echo $b64 | base64 -d > /tmp/tls-probe.py; python3 /tmp/tls-probe.py $hubargs; rm -f /tmp/tls-probe.py" \
+        2>/dev/null | tr -d '\r')
+      if printf '%s\n' "$hubout" | grep -q "	tls13	"; then
+        out=$(printf '%s\n' "$out" | UNREACH="$unreach" awk -F'\t' 'BEGIN{n=split(ENVIRON["UNREACH"],a,"\n"); for(i=1;i<=n;i++) skip[a[i]]=1} !($1 in skip)')
+        out=$(printf '%s\n%s\n' "$out" "$hubout")
+        via="$unreach"
+      fi
+    fi
+  fi
+
   local name probe result detail fails errs
   for name in $(printf '%s\n' "$out" | cut -f1 | sort -u); do
     fails=""; errs=""
@@ -772,6 +801,8 @@ run_t15() {
     done < <(printf '%s\n' "$out" | awk -F'\t' -v n="$name" '$1==n')
     if [ -n "$fails" ]; then bad "$name:$fails"
     elif [ -n "$errs" ] && [[ "$name" == kubelet/* ]] && kubevirt_kubelet_tls "${name#kubelet/}"; then :
+    elif [ -n "$errs" ] && printf '%s\n' "$via" | grep -qxF "$name"; then
+      warn "$name: TLS 1.3, 1.2 GCM accepted and CBC refused, probed from a hub node because this machine cannot reach it; not provable from there:$errs (its FIPS client cannot offer them)"
     elif [ -n "$errs" ]; then warn "$name: could not probe$errs"
     else ok "$name: TLS 1.3 + 1.2 AES-GCM only (1.0/1.1, CBC, ChaCha20, static RSA refused)"
     fi

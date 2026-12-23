@@ -48,3 +48,7 @@ openshift-cluster-storage-operator/cluster-storage-operator hosted cluster, as a
 openshift-network-operator/network-operator hosted cluster, as above; the guest holds only the iptables-alerter daemonset
 openshift-operators/operator-controller-manager-metrics-monitor the RHTAS operator's own monitor, shipped in its CSV (rhtas-operator.v1.5.2) and re-applied by the operator, so it cannot be edited here. It authenticates with bearerTokenFile, which user workload monitoring rejects ("accesses file system via bearer token file"), and its tlsConfig.serverName names the openshift-rhtas-operator namespace while the operator is installed in openshift-operators, so it would fail verification even if admitted. Only the operator's own controller metrics are lost. A monitor we own, using authorization from a secret, would collect them (MOC-issues #881)
 openshift-pipelines/openshift-pruner-monitor the TektonConfig sets tektonpruner.disabled: true, so no tekton-pruner-controller pods exist and the monitor's selector (app=tekton-pruner-controller) matches nothing. The installer set ships the monitor regardless. Remove this line if the pruner is ever enabled (MOC-issues #881)
+clusters-se-prod-workload0/catalog-operator as above, on the other hosted control plane
+clusters-se-prod-workload0/olm-operator as above, on the other hosted control plane
+clusters-se-staging-workload0/catalog-operator as above, on the other hosted control plane
+clusters-se-staging-workload0/olm-operator as above, on the other hosted control plane
