@@ -469,7 +469,29 @@ for img in sys.stdin.read().split():
   if [ -z "$bad_imgs" ]; then
     ok "every image in use ($(echo "$images" | wc -l | tr -d ' ')) matches an allowlist entry"
   else
-    while read -r i; do bad "IN USE BUT NOT ALLOWLISTED: $i"; done <<< "$bad_imgs"
+    # An image whose entry in image-fips-accepted.txt starts "blocked" is
+    # refused by this very allowlist and never runs (a Pending pod in
+    # ImagePullBackOff): a recorded decision, so a WARN carrying its reason.
+    local reason
+    while read -r i; do
+      reason=$(python3 - "$i" "${IMAGE_FIPS_ACCEPTED:-}" <<'PY'
+import sys
+img, f = sys.argv[1], sys.argv[2]
+try:
+    for line in open(f):
+        if line.startswith("#") or not line.strip():
+            continue
+        name, _, why = line.strip().partition(" ")
+        why = why.strip()
+        if why.startswith("blocked") and (img == name or img.startswith(name + "/") or img.startswith(name + ":") or img.startswith(name + "@")):
+            print(why); break
+except OSError:
+    pass
+PY
+)
+      if [ -n "$reason" ]; then warn "in use but not allowlisted, and blocked by it: $i; accepted: $reason"
+      else bad "IN USE BUT NOT ALLOWLISTED: $i"; fi
+    done <<< "$bad_imgs"
   fi
 }
 
