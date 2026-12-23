@@ -1026,7 +1026,8 @@ for d in $(lsblk -rpno NAME,FSTYPE | awk "\$2==\"crypto_LUKS\"{print \$1}"); do
   v=$(cryptsetup luksDump "$d" 2>/dev/null | awk "/^Version:/{print \$2; exit}")
   cl=$(clevis luks list -d "$d" 2>/dev/null)
   t=$(echo "$cl" | grep -c tang)
-  echo "LUKS=$d v=$v tang=$t"
+  tp=$(echo "$cl" | grep -c tpm2)
+  echo "LUKS=$d v=$v tang=$t tpm=$tp"
   thr=$(echo "$cl" | sed -n "s/.*\"t\":\([0-9]*\).*/\1/p" | head -1)
   echo "TANGTHR=$d ${thr:-none}"
   for u in $(echo "$cl" | grep -o "http[s]*://[^\"]*"); do
@@ -1096,7 +1097,7 @@ hub_oc() { [ -n "${HUB_KUBECONFIG:-}" ] || return 1; KUBECONFIG="$HUB_KUBECONFIG
 # which RHCOS never encrypts. On compliant-dev-infra: root, etcd and the
 # LVM Storage disks (MOC-issues #672, #811).
 run_t19() {
-  hdr "T-19  Local disks encrypted: LUKS2, unlocked by Tang (3.13.16)"
+  hdr "T-19  Local disks encrypted: LUKS2, unlocked by Tang or TPM2 (3.13.16)"
   # KubeVirt workers' disks are volumes on the hypervisor cluster, checked
   # there. Agent (bare-metal) workers have their own disks: test them.
   if is_hosted && [ "$(oc get infrastructure cluster -o jsonpath='{.status.platformStatus.type}' 2>/dev/null)" = KubeVirt ]; then
@@ -1106,12 +1107,15 @@ run_t19() {
   for n in $(oc get nodes -o jsonpath='{.items[*].metadata.name}'); do
     out=$(node_probe "$n") || { bad "$n  could not run the node probe: $(node_probe_why "$n")"; continue; }
     luks=$(echo "$out" | grep -c '^LUKS=')
-    bad_n=$(echo "$out" | grep '^LUKS=' | grep -v -E 'v=2 tang=[1-9]' | sed 's/^LUKS=//' | tr '\n' ' ')
+    bad_n=$(echo "$out" | grep '^LUKS=' | grep -v -E 'v=2 tang=[1-9]' | grep -v -E 'v=2 tang=0 tpm=[1-9]' | sed 's/^LUKS=//' | tr '\n' ' ')
     local plain; plain=$(echo "$out" | sed -n 's/^PLAIN=//p' | tr '\n' ' ')
     if [ "$luks" = 0 ]; then bad "$n  no LUKS devices"
-    elif [ -n "$bad_n" ]; then bad "$n  not LUKS2 with Tang: $bad_n"
+    elif [ -n "$bad_n" ]; then bad "$n  not LUKS2 with Tang or TPM2: $bad_n"
     elif [ -n "$plain" ]; then bad "$n  unencrypted filesystem(s): $plain"
-    else ok "$n  $luks LUKS2 device(s), all bound to Tang; no unencrypted filesystems"; fi
+    else
+      local how; how=$(echo "$out" | grep '^LUKS=' | awk '{t+=substr($3,6); p+=substr($4,5)} END{s=""; if(t>0)s="Tang"; if(p>0)s=s (s?" and ":"") "TPM2"; print s}')
+      ok "$n  $luks LUKS2 device(s), all bound to $how; no unencrypted filesystems"
+    fi
 
     # Redundancy, not just presence. `clevis luks list` prints one sss line
     # however many Tang urls it holds, so counting the word "tang" cannot
