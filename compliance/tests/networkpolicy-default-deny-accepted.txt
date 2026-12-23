@@ -51,3 +51,4 @@ clusters-se-prod-workload0 HyperShift control plane; ingress closed, egress open
 clusters-se-staging-workload0 HyperShift control plane; ingress closed, egress open and measuring the same as clusters-andalusia, same ownership question
 se-prod-workload0-worker-upgrade empty namespace HyperShift creates for the NodePool in-place upgrade; no pods and nothing to isolate
 compliant-dev-workload0-general-upgrade empty namespace HyperShift creates for the NodePool in-place upgrade; no pods and nothing to isolate
+se-staging-workload0-worker-upgrade empty namespace HyperShift creates for the NodePool in-place upgrade; no pods and nothing to isolate
