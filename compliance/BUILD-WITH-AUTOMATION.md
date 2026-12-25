@@ -97,13 +97,16 @@ on compliant-dev-workload0). Only after the hub **and the hypervisor** pass
 `verify.sh`. No switch, `oac-infra` or wipe steps: the workers are VMs. The long
 form is [STEPS-VM-HOSTED-CLUSTER.md](STEPS-VM-HOSTED-CLUSTER.md).
 
+`tools/new-vm-cluster.py` writes the oac-apps files for D2 to D5 and renders
+them. It has been run once, on lawnmower, and the files were not merged.
+
 | # | Step | How |
 |---|---|---|
 | D1 | Requests: Keycloak client, moc-aws roles | **By hand**, in parallel |
-| D2 | The hub can reach the hypervisor (`hcp-config` `hypervisorClusters`) | **By hand**, only for the first VM cluster on that hypervisor |
-| D3 | The hypervisor's side: `hypervisor-cluster.yaml`, the ingress address in its `metallb.yaml` | **By hand** |
-| D4 | The cluster's values: `platform.kubevirt`, pools, networks, addresses, and one pool that stays up | **By hand**, from andalusia's values. No encryption in the guest: the FlashBlade encrypts at rest |
-| D5 | Per-cluster component values (GPU operator, NFD if it has GPUs; no Portworx) | **By hand** |
+| D2 | The hub can reach the hypervisor (`hcp-config` `hypervisorClusters`) | **Automated:** `tools/new-vm-cluster.py` adds the entry. The Secrets Manager secret it names is **by hand** |
+| D3 | The hypervisor's side: `hypervisor-cluster.yaml`, the ingress address in its `metallb.yaml` | **Automated:** `tools/new-vm-cluster.py` |
+| D4 | The cluster's values: `platform.kubevirt`, pools, networks, addresses, and one pool that stays up | **Automated:** `tools/new-vm-cluster.py`, one CPU pool. A GPU pool is **by hand**, from andalusia's values. No encryption in the guest: the FlashBlade encrypts at rest |
+| D5 | Per-cluster component values, and the hub's audit, etcd-backup and guardrails lists | **Automated:** `tools/new-vm-cluster.py`. GPU operator and NFD, if it has GPUs, are **by hand**. No Portworx |
 | D6 | Merge; admin kubeconfig; OIDC keys; moc-aws; SSO check | **By hand**, as B6 and the OIDC steps. **Automated:** `setup-oidc.sh -f -n` |
 | D7 | GPU pool: scale up in git, check the GPUs | **By hand** to scale; **automated check:** `vms/gpu/test-gpu-hosted-cluster.sh` |
 | D8 | The hypervisor's namespace quota; ACS; scan and verify | **By hand** for the namespace; ACS and verify as B7 and B8 |
